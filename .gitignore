@@ -1,7 +1,9 @@
-# Godot import & cache files (generated locally when mounted as a submodule)
+# Godot import, cache & auto-extracted GLB textures (embedded inside .glb)
 *.import
 *.uid
 .godot/
+Weapons/**/*.png
+Attachments/**/*.png
 
 # Python cache
 __pycache__/
