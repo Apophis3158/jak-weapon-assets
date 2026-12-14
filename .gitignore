@@ -1,0 +1,12 @@
+# Godot import & cache files (generated locally when mounted as a submodule)
+*.import
+*.uid
+.godot/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store
+Thumbs.db
