@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Procedural High-Detail glTF 2.0 (.glb) Generator for the
-Call of Duty: MW3 JAK Headhunter Carbine Conversion (Rival-9 AMP / CZ Scorpion EVO 3 S1 Carbine).
+JAK Headhunter Carbine Conversion (Rival-9 AMP / CZ Scorpion EVO 3 S1 Carbine).
 
 Coordinate System (Godot 4.7.2 Metric):
   -Z = Forward (toward muzzle)
@@ -323,7 +323,7 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
                 rough = 0.68
                 h_val = 0.25
 
-            # Signature forward-slanted MW3 JAK matte tactical orange-red stripe (#C84B24)
+            # Signature forward-slanted JAK matte tactical orange-red stripe (#C84B24)
             diag = uf + (vf - 0.5) * 0.28
             in_main_stripe = (0.14 <= diag <= 0.25) and (0.12 <= vf <= 0.88)
             in_thin_stripe = (0.28 <= diag <= 0.315) and (0.12 <= vf <= 0.88)
@@ -1294,7 +1294,7 @@ def build_jak_handguard_shroud() -> PartBuilder:
        - Octagonal two-tone industrial slate-grey SLS composite shroud over dark charcoal core
        - Real open angled upper-45 deg cooling slots revealing the steel barrel inside
        - Real recessed side M-LOK slots on left & right flanks revealing the inner barrel
-       - Dedicated UV-mapped forward cheek panels with MW3 JAK orange-red accent stripe (#C84B24)
+       - Dedicated UV-mapped forward cheek panels with JAK orange-red accent stripe (#C84B24)
        - Stepped front nose cap & bolted receiver-conversion clamp collar
     """
     pb = PartBuilder("JAKHandguardShroud")
@@ -1400,7 +1400,7 @@ def build_jak_handguard_shroud() -> PartBuilder:
 
         # 3C. ANGLED UPPER-45° COOLING VENTS (6 real open cutouts separated by forward-raked struts!)
         # Struts connect upper-side spine (x=±0.0218, y=+0.0148) to top bridge (x=±0.0145, y=+0.0242)
-        # Forward rake of 0.012 m along -Z creates unmistakable MW3 JAK geometric vents!
+        # Forward rake of 0.012 m along -Z creates unmistakable JAK geometric vents!
         vent_z_starts = [-0.156, -0.186, -0.216, -0.246, -0.276, -0.306, -0.336]
         for vz in vent_z_starts:
             p_lo = (0.0208 * side, 0.0138, vz)
@@ -2338,7 +2338,7 @@ def compile_glb(parts: Sequence[PartBuilder], output_path: Path) -> Dict[str, ob
     gltf_doc = {
         "asset": {
             "version": "2.0",
-            "generator": "Tools/build_jak_headhunter_body.py (MW3 JAK Headhunter Carbine Conversion)",
+            "generator": "Tools/build_jak_headhunter_body.py (JAK Headhunter Carbine Conversion)",
         },
         "scene": 0,
         "scenes": [{"name": "JAK_Headhunter_Carbine", "nodes": [0]}],
@@ -2561,7 +2561,7 @@ def validate_glb(glb_path: Path) -> dict:
 def main() -> int:
     t0 = time.perf_counter()
     repo_root = Path(__file__).resolve().parent.parent
-    out_path = repo_root / "Assets" / "Weapons" / "jak_headhunter" / "jak_headhunter_body.glb"
+    out_path = repo_root / "Weapons" / "jak_headhunter" / "jak_headhunter_body.glb"
 
     parts = [
         build_upper_receiver(),

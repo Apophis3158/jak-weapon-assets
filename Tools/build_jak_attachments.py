@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Procedural high-detail glTF 2.0 (.glb) generator for Call of Duty: MW3 attachments:
+Procedural high-detail glTF 2.0 (.glb) generator for JAK tactical attachments:
   1. JAK Glassless Optic       -> Assets/Attachments/jak_glassless_optic/jak_glassless_optic.glb
   2. Paracord Grip             -> Assets/Attachments/paracord_grip/paracord_grip.glb
   3. Quartermaster Suppressor  -> Assets/Attachments/quartermaster_suppressor/quartermaster_suppressor.glb
@@ -13,7 +13,7 @@ Conventions:
     VEC4 tangents for crisp 1st-person close-up ViewModel shading in Godot 4.7.2.
 
 Usage:
-  py Tools/build_mw3_attachments.py
+  py Tools/build_jak_attachments.py
 """
 
 from __future__ import annotations
@@ -1448,7 +1448,7 @@ def write_glb(
     gltf: Dict[str, object] = {
         "asset": {
             "version": "2.0",
-            "generator": "MW3ProceduralAttachmentBuilder (Godot 4.7.2)",
+            "generator": "JAKProceduralAttachmentBuilder (Godot 4.7.2)",
         },
         "scene": 0,
         "scenes": [{"name": root_name, "nodes": [0]}],
@@ -1563,7 +1563,7 @@ def validate_glb(path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 1. JAK Glassless Optic (MW3 Season 2 AMP)
+# 1. JAK Glassless Optic (JAK Series AMP)
 # ---------------------------------------------------------------------------
 
 def build_jak_glassless_optic() -> Dict[str, object]:
@@ -1969,14 +1969,14 @@ def build_jak_glassless_optic() -> Dict[str, object]:
         controls.add_chamfered_box("steel", (-0.0176, 0.0130, bz), (0.0010, 0.0028, 0.0042), bevel=0.0003)
     nodes.append(controls)
 
-    out_path = ROOT_DIR / "Assets" / "Attachments" / "jak_glassless_optic" / "jak_glassless_optic.glb"
+    out_path = ROOT_DIR / "Attachments" / "jak_glassless_optic" / "jak_glassless_optic.glb"
     stats = write_glb(out_path, "JAKGlasslessOptic", nodes, materials)
     validate_glb(out_path)
     return stats
 
 
 # ---------------------------------------------------------------------------
-# 2. Paracord Grip (MW3 Season 5 Underbarrel)
+# 2. Paracord Grip (JAK Series Underbarrel)
 # ---------------------------------------------------------------------------
 
 def build_paracord_grip() -> Dict[str, object]:
@@ -2336,21 +2336,21 @@ def build_paracord_grip() -> Dict[str, object]:
     )
     nodes.append(pommel)
 
-    out_path = ROOT_DIR / "Assets" / "Attachments" / "paracord_grip" / "paracord_grip.glb"
+    out_path = ROOT_DIR / "Attachments" / "paracord_grip" / "paracord_grip.glb"
     stats = write_glb(out_path, "ParacordGrip", nodes, materials)
     validate_glb(out_path)
     return stats
 
 
 # ---------------------------------------------------------------------------
-# 3. Quartermaster Suppressor (MW3 Season 5 Muzzle)
+# 3. Quartermaster Suppressor (JAK Series Muzzle)
 # ---------------------------------------------------------------------------
 
 def build_quartermaster_suppressor() -> Dict[str, object]:
     """
     Origin (0, 0, 0): rear QD collar barrel shoulder; extends forward along -Z to z = -0.172 m.
     MuzzlePoint in .tscn: (0.0, 0.0, -0.175).
-    Signature MW3 chunky hybrid flow-through suppressor + ported compensator:
+    Signature JAK chunky hybrid flow-through suppressor + ported compensator:
       - Rear QD collar (Ø 0.038 m) with steel ratchet ring, knurled grip band & wrench flats
       - Rear stepped blast expansion sleeve transitioning to chunky 0.048 x 0.050 m boxy-octagonal body
       - Mid-body with REAL physically open lateral recoil ports (3 bays x 2 sides) & 2 top compensator slots
@@ -2846,14 +2846,14 @@ def build_quartermaster_suppressor() -> Dict[str, object]:
         front.add_chamfered_box("soot", (wx, wy, -0.1710), (0.0030, 0.0030, 0.0024), bevel=0.0004)
     nodes.append(front)
 
-    out_path = ROOT_DIR / "Assets" / "Attachments" / "quartermaster_suppressor" / "quartermaster_suppressor.glb"
+    out_path = ROOT_DIR / "Attachments" / "quartermaster_suppressor" / "quartermaster_suppressor.glb"
     stats = write_glb(out_path, "QuartermasterSuppressor", nodes, materials)
     validate_glb(out_path)
     return stats
 
 
 def main() -> None:
-    print("Building CoD: MW3 high-detail glTF 2.0 (.glb) weapon attachments...")
+    print("Building JAK high-detail glTF 2.0 (.glb) weapon attachments...")
     results = [
         ("JAK Glassless Optic", build_jak_glassless_optic()),
         ("Paracord Grip", build_paracord_grip()),
