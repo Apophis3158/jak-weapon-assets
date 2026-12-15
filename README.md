@@ -1,41 +1,37 @@
-# JAK Weapon Assets (`jak-weapon-assets`)
+# JAK weapon assets
 
-Standalone 3D weapon & attachment asset repository (glTF 2.0 `.glb` + reproducible zero-dependency Python procedural generators) built for Godot 4.x FPS ViewModel integration.
+This repository holds 3D weapon and attachment models in glTF 2.0 `.glb` format for Godot 4.x FPS viewmodels, along with zero-dependency Python scripts that generate them.
 
 ## Disclaimer
 
-- **Non-Commercial & Educational Use Only**: This repository is created solely for personal study, technical research, and FPS recoil/ballistics prototyping. It is **not** intended for commercial use or redistribution in commercial products.
-- **No Affiliation**: This is an unofficial fan/tribute asset project and is not affiliated with, endorsed by, or sponsored by Activision Publishing, Inc. or any other game publisher or firearm manufacturer. All trademarks and design inspirations belong to their respective owners.
-- **100% Original Procedural Assets**: All 3D meshes (`.glb`) and PBR textures in this repository are procedurally generated from scratch using the included pure-Python scripts in `Tools/`. **No game files, ripped meshes, textures, or proprietary binary assets are included.**
+- Use this repository only for personal study, technical research, and FPS recoil or ballistics prototyping. Do not use or redistribute these assets in commercial products.
+- This is an unofficial fan project. It has no affiliation with, endorsement from, or sponsorship by Activision Publishing, Inc., or any other game publisher or firearm manufacturer. All trademarks belong to their respective owners.
+- The Python scripts in `Tools/` generate every `.glb` mesh and PBR texture from scratch. This repository contains no game files, ripped meshes, textures, or proprietary binary assets.
 
-## Coordinate Convention
+## Coordinate convention
 
-- Right-handed metric Godot space: **`-Z` forward**, **`+Y` up**, **`+X` right**, scale **`1.0`** (meters).
-- Embedded procedural PBR textures (BaseColor, ORM Metallic/Roughness, Tangent-Space Normal Maps with explicit `TANGENT` VEC4s).
+- Models use Godot's right-handed metric space: `-Z` is forward, `+Y` is up, `+X` is right, and scale `1.0` equals 1 meter.
+- Each `.glb` file embeds procedural PBR textures for base color, ORM metallic/roughness, and tangent-space normal maps with explicit `TANGENT` VEC4 attributes.
 
-## Directory Structure
+## Directory structure
 
 ```text
 jak-weapon-assets/
 ├── Weapons/
-│   └── jak_headhunter/
-│       └── jak_headhunter_body.glb         # 18,348 tris — JAK Headhunter Carbine Conversion (Rival-9 AMP)
+│   └── jak_headhunter_body.glb      # 18,348 tris
 ├── Attachments/
-│   ├── jak_glassless_optic/
-│   │   └── jak_glassless_optic.glb         #  5,272 tris — JAK Glassless Optic (frameless open-top)
-│   ├── paracord_grip/
-│   │   └── paracord_grip.glb               # 10,846 tris — Paracord Grip (11 helical 550 paracord coils)
-│   └── quartermaster_suppressor/
-│       └── quartermaster_suppressor.glb    # 10,868 tris — Quartermaster Suppressor (vented shroud + steel core)
-└── Tools/
-    ├── build_jak_headhunter_body.py        # Pure Python 3 stdlib generator + glTF 2.0 validator
-    └── build_jak_attachments.py            # Pure Python 3 stdlib generator + glTF 2.0 validator
+│   ├── jak_glassless_optic.glb      #  5,272 tris
+│   ├── paracord_grip.glb            # 10,846 tris
+│   └── quartermaster_suppressor.glb # 10,868 tris
+└── Tools/build_jak_*.py             # Python 3 stdlib generators and glTF 2.0 validator
 ```
 
-## Exact Mount Coordinates (Relative to `jak_headhunter_body.glb`)
+## Mount coordinates
 
-| Mount Point        | Position `(X, Y, Z)` (m) | Attachment                                                                 |
-| ------------------ | ------------------------ | -------------------------------------------------------------------------- |
-| `TopRailMount`     | `(0.0, +0.036, +0.020)`  | `jak_glassless_optic.glb` (`SightAimPoint` at local `(0, +0.030, -0.002)`) |
-| `UnderbarrelMount` | `(0.0, -0.024, -0.235)`  | `paracord_grip.glb`                                                        |
-| `MuzzleMount`      | `(0.0, 0.000, -0.405)`   | `quartermaster_suppressor.glb` (`MuzzlePoint` at local `(0, 0, -0.175)`)   |
+Positions are in meters relative to `jak_headhunter_body.glb`.
+
+| Mount point        | Position `(X, Y, Z)` (m) | Attachment                                                                |
+| ------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| `TopRailMount`     | `(0.0, +0.036, +0.020)`  | `jak_glassless_optic.glb`, `SightAimPoint` at local `(0, +0.030, -0.002)` |
+| `UnderbarrelMount` | `(0.0, -0.024, -0.235)`  | `paracord_grip.glb`                                                       |
+| `MuzzleMount`      | `(0.0, 0.000, -0.405)`   | `quartermaster_suppressor.glb`, `MuzzlePoint` at local `(0, 0, -0.175)`   |
