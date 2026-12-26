@@ -300,8 +300,8 @@ def make_polymer_stipple_textures(
 
 
 def make_paracord_weave_textures(
-    base_rgb: Vec3 = (0.23, 0.25, 0.20),
-    accent_rgb: Vec3 = (0.14, 0.155, 0.125),
+    base_rgb: Vec3 = (0.46, 0.41, 0.30),
+    accent_rgb: Vec3 = (0.26, 0.23, 0.17),
     size: int = 256,
 ) -> Tuple[bytes, bytes, bytes]:
     """
@@ -369,6 +369,231 @@ def make_paracord_weave_textures(
         encode_png_rgb(size, size, alb),
         encode_png_rgb(size, size, orm),
         heightfield_to_normal_png(hgrid, size, size, strength=7.5),
+    )
+
+
+def make_3dprint_white_textures(
+    base_rgb: Vec3 = (0.86, 0.875, 0.89),
+    size: int = 256,
+    layers: float = 84.0,
+    normal_strength: float = 3.2,
+) -> Tuple[bytes, bytes, bytes]:
+    """
+    Generate authentic MW3 JAK chalky matte off-white 3D-printed polymer textures
+    with visible horizontal FDM/SLS layer lines, subtle extrusion jitter, and light-grey mottling.
+    """
+    alb = bytearray(size * size * 3)
+    orm = bytearray(size * size * 3)
+    hgrid = [0.0] * (size * size)
+    inv_s = 1.0 / size
+    tau = math.pi * 2.0
+    idx = 0
+    p = 0
+    for y in range(size):
+        v = y * inv_s
+        layer_idx = int(v * layers)
+        layer_jit = (hash2i(layer_idx, 13, 601) - 0.5) * 0.28
+        layer_tone = (hash2i(layer_idx, 29, 613) - 0.5) * 0.032
+        # Rounded FDM bead ridge profile with crisp trough between layers
+        phase = (v * layers) % 1.0
+        bead = math.pow(max(0.0, math.sin(phase * math.pi)), 0.55)
+        for x in range(size):
+            u = x * inv_s
+            mottle = tileable_value_noise(u, v, 10, 10, 619)
+            sls_med = tileable_value_noise(u, v, 32, 32, 631)
+            grain = hash2i(x, y, 641)
+            wobble = (tileable_value_noise(u, v, 16, 48, 647) - 0.5) * 0.14
+            h_val = clamp01(0.56 * bead + 0.16 * mottle + 0.12 * sls_med + 0.10 * grain + layer_jit * 0.22 + wobble)
+            hgrid[p] = h_val
+            p += 1
+
+            # Chalky off-white with subtle crevice darkening in layer troughs & light-grey SLS mottling
+            shade = (bead - 0.55) * 0.065 + layer_tone + (mottle - 0.5) * 0.075 + (grain - 0.5) * 0.025
+            r = clamp01(base_rgb[0] + shade)
+            g = clamp01(base_rgb[1] + shade)
+            b = clamp01(base_rgb[2] + shade * 1.02)
+            alb[idx] = clamp_byte(r)
+            alb[idx + 1] = clamp_byte(g)
+            alb[idx + 2] = clamp_byte(b)
+
+            ao = clamp01(0.78 + 0.22 * bead - (1.0 - mottle) * 0.05)
+            rough = clamp01(0.68 + (0.5 - bead) * 0.10 + (0.5 - mottle) * 0.06)
+            orm[idx] = clamp_byte(ao)
+            orm[idx + 1] = clamp_byte(clamp(rough, 0.62, 0.76))
+            orm[idx + 2] = clamp_byte(0.03)
+            idx += 3
+
+    return (
+        encode_png_rgb(size, size, alb),
+        encode_png_rgb(size, size, orm),
+        heightfield_to_normal_png(hgrid, size, size, strength=normal_strength),
+    )
+
+
+def clamp(x: float, lo: float, hi: float) -> float:
+    return lo if x < lo else (hi if x > hi else x)
+
+
+def make_3dprint_black_sintered_textures(
+    base_rgb: Vec3 = (0.105, 0.112, 0.125),
+    size: int = 256,
+    layers: float = 72.0,
+    normal_strength: float = 3.8,
+) -> Tuple[bytes, bytes, bytes]:
+    """
+    Generate matte black rough-sintered PA12-CF / bedliner 3D-printed polymer textures
+    with coarse micro-pebble relief and subtle horizontal layer striations.
+    """
+    alb = bytearray(size * size * 3)
+    orm = bytearray(size * size * 3)
+    hgrid = [0.0] * (size * size)
+    inv_s = 1.0 / size
+    idx = 0
+    p = 0
+    for y in range(size):
+        v = y * inv_s
+        layer_idx = int(v * layers)
+        layer_tone = (hash2i(layer_idx, 17, 701) - 0.5) * 0.018
+        bead = math.pow(max(0.0, math.sin(((v * layers) % 1.0) * math.pi)), 0.7)
+        for x in range(size):
+            u = x * inv_s
+            pebble1 = tileable_value_noise(u, v, 56, 56, 709)
+            pebble2 = tileable_value_noise(u, v, 112, 112, 719)
+            speck = hash2i(x, y, 727)
+            h_val = clamp01(0.24 * bead + 0.34 * pebble1 + 0.24 * pebble2 + 0.18 * speck)
+            hgrid[p] = h_val
+            p += 1
+
+            delta = (h_val - 0.5) * 0.075 + layer_tone
+            r = clamp01(base_rgb[0] + delta)
+            g = clamp01(base_rgb[1] + delta)
+            b = clamp01(base_rgb[2] + delta * 1.04)
+            alb[idx] = clamp_byte(r)
+            alb[idx + 1] = clamp_byte(g)
+            alb[idx + 2] = clamp_byte(b)
+
+            ao = clamp01(0.72 + 0.28 * h_val)
+            rough = clamp(0.78 + (0.5 - h_val) * 0.14, 0.70, 0.86)
+            orm[idx] = clamp_byte(ao)
+            orm[idx + 1] = clamp_byte(rough)
+            orm[idx + 2] = clamp_byte(0.06)
+            idx += 3
+
+    return (
+        encode_png_rgb(size, size, alb),
+        encode_png_rgb(size, size, orm),
+        heightfield_to_normal_png(hgrid, size, size, strength=normal_strength),
+    )
+
+
+def make_beadblast_gunmetal_textures(
+    base_rgb: Vec3 = (0.24, 0.26, 0.29),
+    metallic: float = 0.76,
+    roughness: float = 0.42,
+    size: int = 256,
+    seed: int = 809,
+    normal_strength: float = 1.2,
+) -> Tuple[bytes, bytes, bytes]:
+    """Generate smooth satin-matte bead-blasted graphite gunmetal (no heavy streaks)."""
+    alb = bytearray(size * size * 3)
+    orm = bytearray(size * size * 3)
+    hgrid = [0.0] * (size * size)
+    inv_s = 1.0 / size
+    idx = 0
+    p = 0
+    for y in range(size):
+        v = y * inv_s
+        for x in range(size):
+            u = x * inv_s
+            n1 = tileable_value_noise(u, v, 32, 32, seed)
+            n2 = tileable_value_noise(u, v, 64, 64, seed + 19)
+            micro = hash2i(x, y, seed + 41)
+            h_val = 0.35 * n1 + 0.35 * n2 + 0.30 * micro
+            hgrid[p] = h_val
+            p += 1
+
+            delta = (h_val - 0.5) * 0.042
+            alb[idx] = clamp_byte(clamp01(base_rgb[0] + delta))
+            alb[idx + 1] = clamp_byte(clamp01(base_rgb[1] + delta))
+            alb[idx + 2] = clamp_byte(clamp01(base_rgb[2] + delta * 1.04))
+
+            ao = clamp01(0.92 + 0.08 * h_val)
+            rough = clamp(roughness + (0.5 - h_val) * 0.09, 0.32, 0.54)
+            met = clamp(metallic + (h_val - 0.5) * 0.04, 0.65, 0.88)
+            orm[idx] = clamp_byte(ao)
+            orm[idx + 1] = clamp_byte(rough)
+            orm[idx + 2] = clamp_byte(met)
+            idx += 3
+
+    return (
+        encode_png_rgb(size, size, alb),
+        encode_png_rgb(size, size, orm),
+        heightfield_to_normal_png(hgrid, size, size, strength=normal_strength),
+    )
+
+
+def make_carbon_fiber_weave_textures(
+    size: int = 256,
+    cells: float = 16.0,
+    normal_strength: float = 2.8,
+) -> Tuple[bytes, bytes, bytes]:
+    """
+    Generate authentic dark 2x2 twill woven carbon-fiber PBR textures
+    matching the rear housing deck of the MW3 JAK Glassless Optic.
+    """
+    alb = bytearray(size * size * 3)
+    orm = bytearray(size * size * 3)
+    hgrid = [0.0] * (size * size)
+    inv_s = 1.0 / size
+    tau = math.pi * 2.0
+    idx = 0
+    p = 0
+    for y in range(size):
+        v = y * inv_s
+        for x in range(size):
+            u = x * inv_s
+            fu = u * cells
+            fv = v * cells
+            iu = int(fu)
+            iv = int(fv)
+            lu = fu - iu
+            lv = fv - iv
+            # 2x2 twill weave pattern
+            twill = ((iu + iv) % 4) < 2
+            if twill:
+                # Warp tow running along U
+                arch = math.sin(lv * math.pi)
+                sheen = 0.5 + 0.5 * math.cos((lu - 0.5) * tau)
+                tone = 0.14 + 0.18 * arch * (0.65 + 0.35 * sheen)
+                rough = 0.30 + (1.0 - arch) * 0.14
+            else:
+                # Weft tow running along V
+                arch = math.sin(lu * math.pi)
+                sheen = 0.5 + 0.5 * math.cos((lv - 0.5) * tau)
+                tone = 0.055 + 0.075 * arch * (0.65 + 0.35 * sheen)
+                rough = 0.42 + (1.0 - arch) * 0.10
+            micro = (hash2i(x, y, 881) - 0.5) * 0.02
+            h_val = clamp01(0.25 + 0.65 * arch + micro)
+            hgrid[p] = h_val
+            p += 1
+
+            r = clamp01(tone + micro * 0.5)
+            g = clamp01(tone * 1.02 + micro * 0.5)
+            b = clamp01(tone * 1.08 + micro * 0.5)
+            alb[idx] = clamp_byte(r)
+            alb[idx + 1] = clamp_byte(g)
+            alb[idx + 2] = clamp_byte(b)
+
+            ao = clamp01(0.68 + 0.32 * arch)
+            orm[idx] = clamp_byte(ao)
+            orm[idx + 1] = clamp_byte(clamp(rough, 0.28, 0.46))
+            orm[idx + 2] = clamp_byte(0.14)
+            idx += 3
+
+    return (
+        encode_png_rgb(size, size, alb),
+        encode_png_rgb(size, size, orm),
+        heightfield_to_normal_png(hgrid, size, size, strength=normal_strength),
     )
 
 
@@ -1563,62 +1788,71 @@ def validate_glb(path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 1. JAK Glassless Optic (JAK Series AMP)
+
+# ---------------------------------------------------------------------------
+# 1. JAK Glassless Optic (MW3 Aftermarket Part — Canted White 3D-Printed Wings
+#    + Internal Obtuse Black Emitter Prongs + Woven Carbon-Fiber Rear Deck)
 # ---------------------------------------------------------------------------
 
 def build_jak_glassless_optic() -> Dict[str, object]:
     """
     Origin (0, 0, 0): bottom center flush on MIL-STD-1913 Picatinny top rail.
     SightAimPoint / LensMesh: (0.0, 0.030, -0.002).
-    Rearmost +Z <= +0.033 m (<= 0.035 m behind SightAimPoint, safely < 0.036 m limit).
-    STRICTLY OPEN TOP: swept inward-canting side emitter wings with NO top bridge/ring.
+    Rearmost +Z <= +0.0315 m (safely < 0.036 m limit).
+    STRICTLY OPEN TOP: inward-canted (~11 deg) boot/L-shaped matte off-white 3D-printed
+    twin wings, internal matte-black obtuse-angled emitter prongs pointing directly at the
+    blue reticle dot, twin 45 deg mini projector tubes, and woven carbon-fiber rear deck.
     """
-    # Shared procedural PBR textures (fine bead-blasted anodized aluminum for close-up 10cm ADS view)
-    gunmetal_alb, gunmetal_orm, gunmetal_nrm = make_anodized_metal_textures(
-        base_rgb=(0.125, 0.135, 0.155),
-        metallic=0.78,
-        roughness=0.40,
-        grain_strength=0.032,
-        aniso_stretch=2,
-        seed=101,
-        normal_strength=0.50,
-        streak_weight=0.14,
+    white_alb, white_orm, white_nrm = make_3dprint_white_textures(
+        base_rgb=(0.86, 0.875, 0.89),
+        size=256,
+        layers=88.0,
+        normal_strength=3.0,
     )
-    polymer_alb, polymer_orm, polymer_nrm = make_polymer_stipple_textures(
-        base_rgb=(0.068, 0.072, 0.082),
-        roughness=0.68,
-        metallic=0.14,
-        seed=127,
-        normal_strength=1.2,
+    cf_alb, cf_orm, cf_nrm = make_carbon_fiber_weave_textures(
+        size=256,
+        cells=16.0,
+        normal_strength=2.8,
     )
-    steel_alb, steel_orm, steel_nrm = make_anodized_metal_textures(
-        base_rgb=(0.25, 0.27, 0.31),
+    black_alb, black_orm, black_nrm = make_3dprint_black_sintered_textures(
+        base_rgb=(0.085, 0.090, 0.102),
+        size=256,
+        layers=72.0,
+        normal_strength=3.2,
+    )
+    steel_alb, steel_orm, steel_nrm = make_beadblast_gunmetal_textures(
+        base_rgb=(0.24, 0.26, 0.29),
         metallic=0.88,
-        roughness=0.33,
-        grain_strength=0.04,
-        aniso_stretch=2,
+        roughness=0.30,
+        size=256,
         seed=149,
-        normal_strength=0.60,
-        streak_weight=0.22,
+        normal_strength=1.0,
     )
 
     materials = {
-        "gunmetal": MaterialSpec(
-            "JAK_AnodizedGunmetal",
-            base_color_png=gunmetal_alb,
-            orm_png=gunmetal_orm,
-            normal_png=gunmetal_nrm,
-            normal_scale=0.65,
+        "print_white": MaterialSpec(
+            "JAK_3DPrintWhite",
+            base_color_png=white_alb,
+            orm_png=white_orm,
+            normal_png=white_nrm,
+            normal_scale=0.95,
         ),
-        "polymer": MaterialSpec(
-            "JAK_CharcoalPolymer",
-            base_color_png=polymer_alb,
-            orm_png=polymer_orm,
-            normal_png=polymer_nrm,
-            normal_scale=0.70,
+        "carbon_fiber": MaterialSpec(
+            "JAK_CarbonFiberDeck",
+            base_color_png=cf_alb,
+            orm_png=cf_orm,
+            normal_png=cf_nrm,
+            normal_scale=0.90,
+        ),
+        "print_black": MaterialSpec(
+            "JAK_BlackEmitterMetal",
+            base_color_png=black_alb,
+            orm_png=black_orm,
+            normal_png=black_nrm,
+            normal_scale=0.75,
         ),
         "steel": MaterialSpec(
-            "JAK_ParkerizedSteel",
+            "JAK_DarkSteelHardware",
             base_color_png=steel_alb,
             orm_png=steel_orm,
             normal_png=steel_nrm,
@@ -1626,67 +1860,204 @@ def build_jak_glassless_optic() -> Dict[str, object]:
         ),
         "soot": MaterialSpec(
             "JAK_OpticalRecess",
-            base_color_factor=(0.03, 0.035, 0.045, 1.0),
+            base_color_factor=(0.025, 0.028, 0.035, 1.0),
             metallic_factor=0.1,
-            roughness_factor=0.85,
+            roughness_factor=0.90,
         ),
         "cyan_emitter": MaterialSpec(
             "JAK_CyanEmitter",
-            base_color_factor=(0.10, 0.55, 0.85, 1.0),
-            metallic_factor=0.15,
+            base_color_factor=(0.08, 0.52, 0.88, 1.0),
+            metallic_factor=0.12,
             roughness_factor=0.15,
-            emissive_factor=(0.16, 0.78, 1.0),
-            emissive_strength=3.2,
+            emissive_factor=(0.14, 0.76, 1.0),
+            emissive_strength=2.6,
         ),
     }
 
     nodes: List[MeshNodeBuilder] = []
 
-    # --- Node 1: Picatinny Rail Clamp Base (y: 0.000 .. 0.009, z: -0.028 .. +0.028) ---
-    clamp = MeshNodeBuilder("PicatinnyClamp")
+    # --- Node 1: Matte Off-White / Cool-Grey 3D-Printed Picatinny Clamp Skirt ---
+    clamp = MeshNodeBuilder("PicatinnyClampSkirt")
 
-    # Dovetail clamp body extruded along Z with chamfered ends
     def clamp_ring(z_val: float, shrink: float = 0.0) -> List[Vec3]:
-        # Real MIL-STD-1913 dovetail jaw profile resting flush at y = 0.000
-        # Width 0.026 m at jaw shoulders, undercut at y = 0.0025
         s = shrink
         return [
-            (0.0112 - s, 0.000 + s * 0.3, z_val),
-            (-0.0112 + s, 0.000 + s * 0.3, z_val),
-            (-0.0132 + s, 0.0028, z_val),
-            (-0.0132 + s, 0.0074, z_val),
-            (-0.0118 + s, 0.0090, z_val),
-            (0.0118 - s, 0.0090, z_val),
-            (0.0132 - s, 0.0074, z_val),
-            (0.0132 - s, 0.0028, z_val),
+            (0.0114 - s, 0.000 + s * 0.25, z_val),
+            (-0.0114 + s, 0.000 + s * 0.25, z_val),
+            (-0.0138 + s, 0.0028, z_val),
+            (-0.0144 + s, 0.0080, z_val),
+            (-0.0130 + s, 0.0095, z_val),
+            (0.0130 - s, 0.0095, z_val),
+            (0.0144 - s, 0.0080, z_val),
+            (0.0138 - s, 0.0028, z_val),
         ]
 
     clamp.add_loft(
-        "gunmetal",
+        "print_white",
         [
-            clamp_ring(-0.028, 0.0012),
-            clamp_ring(-0.0265, 0.0),
-            clamp_ring(0.0265, 0.0),
-            clamp_ring(0.028, 0.0012),
+            clamp_ring(-0.0320, 0.0012),
+            clamp_ring(-0.0302, 0.0),
+            clamp_ring(0.0282, 0.0),
+            clamp_ring(0.0300, 0.0012),
         ],
         closed=True,
         cap_start=True,
         cap_end=True,
     )
-    # Left movable locking bar plate + recoil cross-bolt / QD lug
-    clamp.add_chamfered_box("polymer", (-0.0138, 0.0048, 0.000), (0.0026, 0.0056, 0.046), bevel=0.0006)
-    # Twin recoil cross-bolts on left flank
-    for bz in (-0.015, 0.015):
-        clamp.add_hex_bolt("steel", "soot", (-0.0148, 0.0048, bz), (-1.0, 0.0, 0.0), head_r=0.0025, head_h=0.0018, socket_r=0.0013, socket_d=0.0010)
-    # Central QD cam lever accent on left flank
-    clamp.add_chamfered_box("steel", (-0.0156, 0.0048, 0.000), (0.0022, 0.0038, 0.015), bevel=0.0005)
-    # Right side threaded nut bosses
-    for bz in (-0.015, 0.015):
-        clamp.add_lathe("steel", [(0.0, 0.0023), (0.0010, 0.0023), (0.0013, 0.0018)], origin=(0.0130, 0.0048, bz), axis=(1.0, 0.0, 0.0), segments=6, cap_end=True, smooth_ring=False)
+    clamp.add_chamfered_box("print_white", (-0.0150, 0.0049, -0.004), (0.0024, 0.0062, 0.026), bevel=0.0005)
+    clamp.add_chamfered_box("steel", (-0.0162, 0.0049, -0.004), (0.0012, 0.0054, 0.0042), bevel=0.0003)
+    clamp.add_hex_bolt("steel", "soot", (-0.0160, 0.0049, -0.013), (-1.0, 0.0, 0.0), head_r=0.0020, head_h=0.0012, socket_r=0.0010, socket_d=0.0008)
+    clamp.add_hex_bolt("steel", "soot", (-0.0160, 0.0049, 0.005), (-1.0, 0.0, 0.0), head_r=0.0020, head_h=0.0012, socket_r=0.0010, socket_d=0.0008)
+    for bz in (-0.013, 0.005):
+        clamp.add_lathe("steel", [(0.0, 0.0021), (0.0009, 0.0021), (0.0012, 0.0016)], origin=(0.0140, 0.0049, bz), axis=(1.0, 0.0, 0.0), segments=6, cap_end=True, smooth_ring=False)
+    clamp.add_chamfered_box("print_white", (0.0, 0.0108, -0.014), (0.0320, 0.0040, 0.036), bevel=0.0008)
     nodes.append(clamp)
 
-    # --- Node 2: Minimalist Stepped Main Chassis Deck (y: 0.0085 .. 0.0168, z: -0.034 .. +0.031) ---
-    chassis = MeshNodeBuilder("ChassisDeck")
+    # --- Nodes 2 & 3: Inward-Canted (~11 deg) White 3D-Printed Twin Wings ---
+    # Inner face tapers smoothly inward from |x_in|=0.0158 at y=0.010 to |x_in|=0.0110 at y=0.0445
+    # (exact boot/L-shape in side profile + subtle flared lower shoulder matching Photo 1!)
+    def wing_inner_x(y: float) -> float:
+        t = clamp01((y - 0.0095) / (0.0445 - 0.0095))
+        # Flared slight curve at the bottom shoulder, then clean ~11 deg inward cant
+        flare = 0.0014 * math.exp(-t * 6.5)
+        return 0.0156 - t * 0.0046 + flare
+
+    def build_twin_wing(side: float, node_name: str) -> MeshNodeBuilder:
+        wing = MeshNodeBuilder(node_name)
+        ch = 0.00065
+        thickness = 0.0034
+
+        prof_zy: List[Tuple[float, float]] = [
+            (-0.0312, 0.0095),
+            (-0.0312, 0.0398),
+            (-0.0300, 0.0432),
+            (-0.0274, 0.0445),
+            (-0.0226, 0.0442),
+            (-0.0202, 0.0420),
+            (-0.0184, 0.0365),
+            (-0.0156, 0.0312),
+            (-0.0112, 0.0268),
+            (-0.0052, 0.0244),
+            (0.0018, 0.0235),
+            (0.0096, 0.0232),
+            (0.0122, 0.0215),
+            (0.0122, 0.0122),
+            (0.0098, 0.0095),
+        ]
+
+        cx_zy = sum(p[0] for p in prof_zy) / len(prof_zy)
+        cy_zy = sum(p[1] for p in prof_zy) / len(prof_zy)
+
+        def make_canted_ring(offset_x: float, inset: float) -> List[Vec3]:
+            pts: List[Vec3] = []
+            for pz, py in prof_zy:
+                if inset > 0.0:
+                    dz = pz - cx_zy
+                    dy = py - cy_zy
+                    l = math.hypot(dz, dy)
+                    s = max(0.2, (l - inset) / l) if l > 1e-8 else 1.0
+                    yy = cy_zy + dy * s
+                    zz = cx_zy + dz * s
+                else:
+                    yy = py
+                    zz = pz
+                xx = side * (wing_inner_x(yy) + offset_x)
+                pts.append((xx, yy, zz))
+            if side < 0.0:
+                return list(reversed(pts))
+            return pts
+
+        stations = [
+            make_canted_ring(0.0, ch),
+            make_canted_ring(ch, 0.0),
+            make_canted_ring(thickness - ch, 0.0),
+            make_canted_ring(thickness, ch),
+        ]
+        wing.add_loft("print_white", stations, closed=True, cap_start=True, cap_end=True, uv_scale=18.0)
+
+        # Two recessed dark metallic hex/Torx fasteners on the canted outer face
+        cant_ang = side * math.radians(8.5)
+        n_out = v3_norm((side * math.cos(math.radians(8.5)), math.sin(math.radians(8.5)), 0.0))
+        for sz, sy in ((-0.0220, 0.0175), (-0.0020, 0.0175)):
+            sx = side * (wing_inner_x(sy) + thickness - 0.0004)
+            wing.add_hex_bolt(
+                "steel",
+                "soot",
+                (sx, sy, sz),
+                n_out,
+                head_r=0.0020,
+                head_h=0.0009,
+                socket_r=0.0011,
+                socket_d=0.0007,
+            )
+        return wing
+
+    nodes.append(build_twin_wing(-1.0, "LeftTwinWing"))
+    nodes.append(build_twin_wing(1.0, "RightTwinWing"))
+
+    # --- Node 4: Internal Obtuse-Angled Black Emitter Prongs + 45° Mini Projector Tubes ---
+    # Directly visible in Photo 1: sleek black brackets rising closely inside the canted wings
+    # and bending inward at an obtuse angle (~110 deg) with tapered tips pointing toward (0, 0.030, -0.002)!
+    prongs = MeshNodeBuilder("InternalEmitterProngs")
+    for side in (-1.0, 1.0):
+        # Parallel-canted vertical spine + obtuse inward-bent tip arm (z centered around -0.011)
+        # Note: leave wide open central gap |x| < 0.0062 around reticle dot (0, 0.030, -0.002)
+        prong_pts: List[Vec3] = [
+            (side * 0.0132, 0.0132, -0.0085),
+            (side * 0.0119, 0.0185, -0.0095),
+            (side * 0.0108, 0.0245, -0.0102),
+            (side * 0.0102, 0.0282, -0.0105),
+            (side * 0.0092, 0.0298, -0.0105),  # Obtuse elbow bend (~110 deg inward)
+            (side * 0.0074, 0.0303, -0.0102),
+            (side * 0.0062, 0.0305, -0.0098),  # Tapered emitter tip pointing directly at blue dot
+        ]
+        # Swept rectangular-chamfered blade (flat front/back profile, sleek thickness)
+        prongs.add_swept_tube(
+            "print_black",
+            prong_pts,
+            rx=0.00085,
+            ry=0.00145,
+            radial_segments=8,
+            uv_u_per_meter=40.0,
+            cap_start=True,
+            cap_end=True,
+        )
+        # Subtle cyan optical micro-dot glint right on the tip face pointing inward
+        prongs.add_chamfered_box(
+            "cyan_emitter",
+            (side * 0.0060, 0.0305, -0.0098),
+            (0.0005, 0.0008, 0.0008),
+            bevel=0.0001,
+        )
+        # Twin 45° inward-canted dark-steel mini projector tubes at bottom-inner corners (Photo 1!)
+        tube_origin = (side * 0.0102, 0.0148, -0.0045)
+        tube_axis = v3_norm((-side * 0.72, 0.69, -0.10))
+        prongs.add_lathe(
+            "steel",
+            [
+                (0.0, 0.0020),
+                (0.0046, 0.0020),
+                (0.0052, 0.0017),
+                (0.0052, 0.0012),
+                (0.0022, 0.0012),
+            ],
+            origin=tube_origin,
+            axis=tube_axis,
+            segments=16,
+            cap_start=False,
+            cap_end=False,
+        )
+        prongs.add_lathe(
+            "soot",
+            [(0.0022, 0.0012), (0.0012, 0.0001)],
+            origin=tube_origin,
+            axis=tube_axis,
+            segments=12,
+        )
+    nodes.append(prongs)
+
+    # --- Node 5: Woven Carbon-Fiber Rear Emitter Deck (z: -0.020 .. +0.031, y <= 0.0215) ---
+    emitter = MeshNodeBuilder("RearEmitterBlock")
 
     def deck_ring(z_val: float, half_w: float, y_bot: float, y_top: float, cham: float) -> List[Vec3]:
         return [
@@ -1694,95 +2065,42 @@ def build_jak_glassless_optic() -> Dict[str, object]:
             (-half_w + cham, y_bot, z_val),
             (-half_w, y_bot + cham, z_val),
             (-half_w, y_top - cham, z_val),
-            (-half_w + cham * 1.15, y_top, z_val),
-            (half_w - cham * 1.15, y_top, z_val),
+            (-half_w + cham * 1.1, y_top, z_val),
+            (half_w - cham * 1.1, y_top, z_val),
             (half_w, y_top - cham, z_val),
             (half_w, y_bot + cham, z_val),
         ]
 
-    # Tapered futuristic front nose -> wide mid deck -> tapered rear tail (max +Z <= +0.030)
-    chassis.add_loft(
-        "gunmetal",
-        [
-            deck_ring(-0.0340, 0.0110, 0.0098, 0.0148, 0.0014),
-            deck_ring(-0.0300, 0.0148, 0.0086, 0.0166, 0.0016),
-            deck_ring(-0.0180, 0.0166, 0.0085, 0.0168, 0.0016),
-            deck_ring(0.0120, 0.0166, 0.0085, 0.0166, 0.0016),
-            deck_ring(0.0265, 0.0142, 0.0088, 0.0156, 0.0015),
-            deck_ring(0.0295, 0.0112, 0.0102, 0.0144, 0.0012),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-
-    # Forward low-profile beveled nose bridge (slopes cleanly downward toward -Z, stays well below sight line!)
-    chassis.add_loft(
-        "gunmetal",
-        [
-            deck_ring(-0.0325, 0.0102, 0.0140, 0.0164, 0.0010),
-            deck_ring(-0.0250, 0.0134, 0.0155, 0.0184, 0.0011),
-            deck_ring(-0.0145, 0.0142, 0.0158, 0.0180, 0.0010),
-            deck_ring(-0.0110, 0.0126, 0.0156, 0.0168, 0.0008),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-    # Recessed dark polymer top optical trough (eliminates specular glare below the dot)
-    chassis.add_chamfered_box("polymer", (0.0, 0.0167, -0.003), (0.022, 0.0014, 0.024), bevel=0.0004)
-    # Twin recessed charcoal polymer flank panels with diagonal tech ribs
-    for side in (-1.0, 1.0):
-        chassis.add_chamfered_box("polymer", (side * 0.0166, 0.0126, -0.004), (0.0014, 0.0046, 0.038), bevel=0.0004)
-        for rz in (-0.016, -0.010, -0.004, 0.002):
-            chassis.add_chamfered_box("gunmetal", (side * 0.0172, 0.0126, rz), (0.0008, 0.0036, 0.0016), bevel=0.0002)
-    # Miniature top deck Torx retention screws at four corners
-    for sx in (-0.0105, 0.0105):
-        for sz in (-0.023, 0.021):
-            chassis.add_hex_bolt("steel", "soot", (sx, 0.0162, sz), (0.0, 1.0, 0.0), head_r=0.0013, head_h=0.0007, socket_r=0.0007, socket_d=0.0005)
-    nodes.append(chassis)
-
-    # --- Node 3: Rear Emitter Shroud & Micro-Projector (z: +0.008 .. +0.030, y <= 0.0224) ---
-    # Max rear +Z = +0.0300 -> 0.0320 m behind SightAimPoint (-0.002), clearing near=0.01 even under max ADS kickback!
-    emitter = MeshNodeBuilder("RearEmitterShroud")
-
-    def shroud_ring(z_val: float, half_w: float, y_bot: float, y_top: float, cham: float) -> List[Vec3]:
-        return [
-            (half_w - cham, y_bot, z_val),
-            (-half_w + cham, y_bot, z_val),
-            (-half_w, y_bot + cham, z_val),
-            (-half_w, y_top - cham, z_val),
-            (-half_w + cham * 1.4, y_top, z_val),
-            (half_w - cham * 1.4, y_top, z_val),
-            (half_w, y_top - cham, z_val),
-            (half_w, y_bot + cham, z_val),
-        ]
-
-    # Sloped ~22 deg forward housing
     emitter.add_loft(
-        "gunmetal",
+        "carbon_fiber",
         [
-            shroud_ring(0.0080, 0.0095, 0.0154, 0.0176, 0.0010),
-            shroud_ring(0.0125, 0.0114, 0.0152, 0.0198, 0.0012),
-            shroud_ring(0.0205, 0.0124, 0.0150, 0.0224, 0.0015),
-            shroud_ring(0.0275, 0.0116, 0.0148, 0.0218, 0.0015),
-            shroud_ring(0.0298, 0.0092, 0.0146, 0.0196, 0.0012),
+            deck_ring(-0.0205, 0.0138, 0.0092, 0.0156, 0.0010),
+            deck_ring(-0.0100, 0.0144, 0.0092, 0.0168, 0.0012),
+            deck_ring(0.0105, 0.0148, 0.0092, 0.0192, 0.0014),
+            deck_ring(0.0245, 0.0142, 0.0092, 0.0206, 0.0016),
+            deck_ring(0.0298, 0.0120, 0.0095, 0.0192, 0.0016),
+            deck_ring(0.0310, 0.0096, 0.0108, 0.0172, 0.0012),
         ],
         closed=True,
         cap_start=True,
         cap_end=True,
+        uv_scale=28.0,
     )
-    # Recessed angled circular micro-projector barrel pointing forward-upward toward (0, 0.030, -0.002)
-    proj_axis = v3_norm((0.0, 0.030 - 0.0185, -0.002 - 0.0150))
-    proj_origin = (0.0, 0.0178, 0.0160)
+    # Sculpted rounded twin rear contour lobes on the carbon-fiber housing (Photo 1!)
+    for sx in (-0.0076, 0.0076):
+        emitter.add_chamfered_box("carbon_fiber", (sx, 0.0162, 0.0278), (0.0072, 0.0076, 0.0056), bevel=0.0020, uv_scale=28.0)
+
+    # Recessed central optical emitter well pointing toward (0, 0.030, -0.002)
+    proj_axis = v3_norm((0.0, 0.030 - 0.017, -0.002 - 0.004))
+    proj_origin = (0.0, 0.0168, 0.0055)
     emitter.add_lathe(
-        "polymer",
+        "soot",
         [
-            (0.0, 0.0044),
-            (0.0042, 0.0044),
-            (0.0052, 0.0038),
-            (0.0052, 0.0029),
-            (0.0022, 0.0029),
+            (0.0, 0.0046),
+            (0.0038, 0.0046),
+            (0.0046, 0.0038),
+            (0.0046, 0.0028),
+            (0.0018, 0.0028),
         ],
         origin=proj_origin,
         axis=proj_axis,
@@ -1791,13 +2109,12 @@ def build_jak_glassless_optic() -> Dict[str, object]:
         cap_end=False,
         smooth_ring=True,
     )
-    # Deep recessed optical lens face (glowing cyan micro-projector glint)
     emitter.add_lathe(
         "cyan_emitter",
         [
-            (0.0024, 0.0026),
-            (0.0028, 0.0022),
-            (0.0031, 0.0001),
+            (0.0020, 0.0025),
+            (0.0024, 0.0020),
+            (0.0026, 0.0001),
         ],
         origin=proj_origin,
         axis=proj_axis,
@@ -1806,168 +2123,57 @@ def build_jak_glassless_optic() -> Dict[str, object]:
         cap_end=False,
         smooth_ring=True,
     )
-    # Rear armor cheek accents + subtle rear status indicator slit (visible to shooter!)
-    emitter.add_chamfered_box("polymer", (0.0, 0.0186, 0.0292), (0.011, 0.0026, 0.0014), bevel=0.0003)
-    emitter.add_chamfered_box("cyan_emitter", (0.0, 0.0188, 0.0297), (0.0052, 0.0009, 0.0006), bevel=0.00015)
-    # Recessed elevation adjustment drum on rear deck top
-    emitter.add_lathe(
-        "steel",
-        [(0.0, 0.0027), (0.0010, 0.0027), (0.0013, 0.0022)],
-        origin=(0.0, 0.0218, 0.0235),
-        axis=(0.0, 1.0, 0.0),
-        segments=20,
-        cap_end=True,
-    )
-    emitter.add_box("soot", (0.0, 0.0231, 0.0235), (0.0034, 0.0004, 0.0006))
     nodes.append(emitter)
 
-    # --- Node 4 & 5: Open Swept Side Emitter Wings (CRITICAL: STRICTLY NO TOP BRIDGE!) ---
-    def build_emitter_wing(side: float, node_name: str) -> MeshNodeBuilder:
-        wing = MeshNodeBuilder(node_name)
-        # Lofted multi-station swept futuristic wing rising from y = 0.0155 to y = 0.0438
-        # Sweeps inward ~13 deg as it rises, leaving a ~25 mm completely open top field!
-        # Station tuple: (y, x_inner, x_outer, z_front, z_back, front_cham, back_cham)
-        wing_specs = [
-            (0.0150, 0.0136, 0.0172, -0.0175, 0.0095, 0.0010, 0.0010),
-            (0.0185, 0.0148, 0.0186, -0.0170, 0.0092, 0.0011, 0.0011),
-            (0.0245, 0.0152, 0.0190, -0.0155, 0.0084, 0.0012, 0.0012),
-            (0.0315, 0.0144, 0.0182, -0.0135, 0.0070, 0.0012, 0.0012),
-            (0.0385, 0.0132, 0.0168, -0.0112, 0.0052, 0.0011, 0.0011),
-            (0.0428, 0.0124, 0.0154, -0.0095, 0.0038, 0.0009, 0.0009),
-            (0.0440, 0.0127, 0.0144, -0.0080, 0.0026, 0.0006, 0.0006),
-        ]
-
-        stations: List[List[Vec3]] = []
-        for y, xi, xo, zf, zb, cf, cb in wing_specs:
-            # 8-vertex chamfered airfoil/blade cross-section in XZ plane
-            t_in = min(0.0008, (xo - xi) * 0.25)
-            ring_2d = [
-                (xi + t_in, zf),
-                (xo - t_in, zf),
-                (xo, zf + cf),
-                (xo, zb - cb),
-                (xo - t_in, zb),
-                (xi + t_in, zb),
-                (xi, zb - cb),
-                (xi, zf + cf),
-            ]
-            if side < 0.0:
-                ring = [(-px, y, pz) for (px, pz) in reversed(ring_2d)]
-            else:
-                ring = [(px, y, pz) for (px, pz) in ring_2d]
-            stations.append(ring)
-
-        wing.add_loft(
-            "gunmetal",
-            stations,
-            closed=True,
-            cap_start=True,
-            cap_end=True,
-            smooth_ring=False,
-        )
-
-        # Outer skeletonized recessed polymer pocket + diagonal armor rib
-        # Follows the inward ~13 deg cant angle
-        cant_rad = side * math.radians(12.5)
-
-        def wing_local_to_world(p: Vec3, anchor: Vec3) -> Vec3:
-            rp = rot_z(p, cant_rad)
-            return v3_add(rp, anchor)
-
-        pocket_anchor = (side * 0.0176, 0.0305, -0.0032)
-        wing.add_chamfered_box(
-            "polymer",
-            (0.0, 0.0, 0.0),
-            (0.0012, 0.0145, 0.0125),
-            bevel=0.0003,
-            transform=lambda p: wing_local_to_world(p, pocket_anchor),
-        )
-        # Outer skeletonized diagonal strut across pocket
-        wing.add_chamfered_box(
-            "gunmetal",
-            (0.0, 0.0, 0.0),
-            (0.0016, 0.0140, 0.0022),
-            bevel=0.0003,
-            transform=lambda p: wing_local_to_world(rot_x(p, math.radians(22.0)), pocket_anchor),
-        )
-        # Inner holographic micro-emitter diode bezel & glowing cyan slits (facing reticle center!)
-        diode_anchor = (side * 0.0142, 0.0302, -0.0026)
-        wing.add_chamfered_box(
-            "polymer",
-            (0.0, 0.0, 0.0),
-            (0.0010, 0.0095, 0.0105),
-            bevel=0.00025,
-            transform=lambda p: wing_local_to_world(p, diode_anchor),
-        )
-        # Twin crisp horizontal cyan diode emitter slits inside the wing
-        for dy in (-0.0018, 0.0018):
-            slit_anchor = (side * 0.0138, 0.0302 + dy, -0.0026)
-            wing.add_chamfered_box(
-                "cyan_emitter",
-                (0.0, 0.0, 0.0),
-                (0.0007, 0.0011, 0.0076),
-                bevel=0.00015,
-                transform=lambda p, a=slit_anchor: wing_local_to_world(p, a),
-            )
-        # Root mounting boss pin
-        wing.add_hex_bolt(
-            "steel",
-            "soot",
-            (side * 0.0178, 0.0195, 0.0025),
-            (side, 0.0, 0.0),
-            head_r=0.0016,
-            head_h=0.0009,
-            socket_r=0.0008,
-            socket_d=0.0006,
-        )
-        return wing
-
-    nodes.append(build_emitter_wing(-1.0, "LeftEmitterWing"))
-    nodes.append(build_emitter_wing(1.0, "RightEmitterWing"))
-
-    # --- Node 6: Turrets, Battery Cap & Tactile Controls ---
-    controls = MeshNodeBuilder("TurretsAndControls")
-    # Right-flank knurled windage dial (Ø 0.0074 m)
-    controls.add_knurled_band(
-        "polymer",
-        origin=(0.0158, 0.0128, 0.0140),
-        axis=(1.0, 0.0, 0.0),
+    # --- Node 6: Rear Central Slotted Adjustment Screw & Side Controls ---
+    knurled = MeshNodeBuilder("RearKnurledModule")
+    # Prominent low-profile central battery/elevation cap between the rounded carbon lobes (Photo 1!)
+    knurled.add_knurled_band(
+        "print_black",
+        origin=(0.0, 0.0180, 0.0195),
+        axis=(0.0, 1.0, 0.0),
         a0=0.0,
-        a1=0.0032,
-        r_inner=0.0031,
-        r_outer=0.0037,
-        teeth=18,
-        bevel=0.0004,
-    )
-    controls.add_lathe(
-        "steel",
-        [(0.0030, 0.0025), (0.0035, 0.0025), (0.0037, 0.0021)],
-        origin=(0.0158, 0.0128, 0.0140),
-        axis=(1.0, 0.0, 0.0),
-        segments=20,
-        cap_end=True,
-    )
-    controls.add_box("soot", (0.0195, 0.0128, 0.0140), (0.0005, 0.0034, 0.0007))
-
-    # Front-right slotted circular battery compartment cap (Ø 0.0098 m)
-    controls.add_knurled_band(
-        "gunmetal",
-        origin=(0.0145, 0.0130, -0.0205),
-        axis=(1.0, 0.0, 0.0),
-        a0=0.0,
-        a1=0.0030,
-        r_inner=0.0044,
-        r_outer=0.0049,
+        a1=0.0038,
+        r_inner=0.0052,
+        r_outer=0.0058,
         teeth=24,
         bevel=0.0004,
     )
-    controls.add_box("soot", (0.0176, 0.0130, -0.0205), (0.0006, 0.0058, 0.0010))
-
-    # Left-flank tactile brightness + / - button bezel
-    controls.add_chamfered_box("polymer", (-0.0168, 0.0130, -0.0185), (0.0018, 0.0048, 0.0135), bevel=0.0004)
-    for bz in (-0.0218, -0.0152):
-        controls.add_chamfered_box("steel", (-0.0176, 0.0130, bz), (0.0010, 0.0028, 0.0042), bevel=0.0003)
-    nodes.append(controls)
+    knurled.add_lathe(
+        "steel",
+        [(0.0036, 0.0045), (0.0042, 0.0042), (0.0043, 0.0034)],
+        origin=(0.0, 0.0180, 0.0195),
+        axis=(0.0, 1.0, 0.0),
+        segments=24,
+        cap_end=True,
+    )
+    knurled.add_box("soot", (0.0, 0.0222, 0.0195), (0.0058, 0.0005, 0.0009))
+    # Rear recessed coin-slot cap visible straight-on from ADS
+    knurled.add_lathe(
+        "print_black",
+        [(0.0, 0.0034), (0.0014, 0.0034), (0.0016, 0.0028)],
+        origin=(0.0, 0.0156, 0.0298),
+        axis=(0.0, 0.0, 1.0),
+        segments=18,
+        cap_end=True,
+    )
+    knurled.add_box("soot", (0.0, 0.0156, 0.0313), (0.0044, 0.0008, 0.0005))
+    # Left-side brightness button bezel
+    knurled.add_chamfered_box("print_black", (-0.0148, 0.0145, 0.0195), (0.0018, 0.0046, 0.0095), bevel=0.0004)
+    knurled.add_chamfered_box("steel", (-0.0156, 0.0145, 0.0195), (0.0009, 0.0026, 0.0052), bevel=0.0003)
+    # Right-side windage dial boss
+    knurled.add_knurled_band(
+        "steel",
+        origin=(0.0142, 0.0145, 0.0195),
+        axis=(1.0, 0.0, 0.0),
+        a0=0.0,
+        a1=0.0026,
+        r_inner=0.0030,
+        r_outer=0.0036,
+        teeth=18,
+        bevel=0.0004,
+    )
+    nodes.append(knurled)
 
     out_path = ROOT_DIR / "Attachments" / "jak_glassless_optic" / "jak_glassless_optic.glb"
     stats = write_glb(out_path, "JAKGlasslessOptic", nodes, materials)
@@ -1976,66 +2182,59 @@ def build_jak_glassless_optic() -> Dict[str, object]:
 
 
 # ---------------------------------------------------------------------------
-# 2. Paracord Grip (JAK Series Underbarrel)
+# 2. Paracord Grip (MW3 Season 5 — Skeletal Angled Foregrip with
+#    Vertical Serrated Front Handstop + 10 Tan Upper / 12 Black Lower Strands)
 # ---------------------------------------------------------------------------
 
 def build_paracord_grip() -> Dict[str, object]:
     """
-    Origin (0, 0, 0): top center flush against bottom underbarrel rail (y = 0.000),
-    extending downward along -Y to y = -0.078 m.
-    Features:
-      - Chamfered Picatinny/M-LOK clamp with twin recessed Allen cross-bolts
-      - Skeletonized 16-deg forward-canted dark metal core + flared ergonomic front handstop lip
-      - 11 sculpted helical 3D 550 paracord coils + rear braided cobra-weave spine + tucked tails
-      - Woven 550 paracord herringbone PBR baseColor, ORM, and normal map
-      - Beveled matte polymer bottom pommel endcap with hex retention screw
+    Origin (0, 0, 0): top center flush against bottom underbarrel rail (y = 0.000).
+    Matches MW3 HD references (Photos 2, 3, 4):
+      - Flat top Picatinny clamp bar (z: -0.052 .. +0.050, y: 0.000 .. -0.011)
+      - Prominent VERTICAL serrated front barricade/index handstop (z: -0.050 .. -0.036, y: -0.011 .. -0.042)
+      - Diagonal main grip strut (~38 deg downward-rearward) wrapped in DUAL-TONE 550 paracord:
+          * 12 tightly wound BLACK 550 paracord coils wrapping the lower/underneath core
+          * 10 distinct TAN/COYOTE 550 paracord strands laced along the upper/front ridge
+      - Curved rear handstop / pinky hook (down to y=-0.052, z=+0.028)
+      - Genuine OPEN triangular/trapezoidal skeletal void in the center!
     """
-    core_alb, core_orm, core_nrm = make_anodized_metal_textures(
-        base_rgb=(0.095, 0.102, 0.115),
-        metallic=0.72,
-        roughness=0.44,
-        grain_strength=0.055,
-        seed=201,
+    frame_alb, frame_orm, frame_nrm = make_3dprint_black_sintered_textures(
+        base_rgb=(0.115, 0.122, 0.136),
+        size=256,
+        layers=64.0,
+        normal_strength=2.2,
     )
-    polymer_alb, polymer_orm, polymer_nrm = make_polymer_stipple_textures(
-        base_rgb=(0.075, 0.078, 0.086),
-        roughness=0.72,
-        metallic=0.08,
-        seed=223,
-    )
-    steel_alb, steel_orm, steel_nrm = make_anodized_metal_textures(
-        base_rgb=(0.24, 0.26, 0.29),
+    steel_alb, steel_orm, steel_nrm = make_beadblast_gunmetal_textures(
+        base_rgb=(0.28, 0.30, 0.34),
         metallic=0.88,
-        roughness=0.34,
-        grain_strength=0.06,
+        roughness=0.32,
+        size=256,
         seed=241,
+        normal_strength=1.1,
     )
-    cord_alb, cord_orm, cord_nrm = make_paracord_weave_textures(
-        base_rgb=(0.255, 0.275, 0.220),    # tactical dark olive-drab / charcoal contrast
-        accent_rgb=(0.135, 0.148, 0.120),
+    tan_alb, tan_orm, tan_nrm = make_paracord_weave_textures(
+        base_rgb=(0.50, 0.44, 0.31),    # warm tan/coyote 550 paracord (upper 10 strands)
+        accent_rgb=(0.28, 0.24, 0.17),
+    )
+    blk_alb, blk_orm, blk_nrm = make_paracord_weave_textures(
+        base_rgb=(0.13, 0.135, 0.148),  # matte charcoal-black 550 paracord (lower 12 strands)
+        accent_rgb=(0.05, 0.052, 0.058),
     )
 
     materials = {
-        "core_metal": MaterialSpec(
-            "Paracord_AnodizedCore",
-            base_color_png=core_alb,
-            orm_png=core_orm,
-            normal_png=core_nrm,
+        "frame_metal": MaterialSpec(
+            "Paracord_CharcoalFrame",
+            base_color_png=frame_alb,
+            orm_png=frame_orm,
+            normal_png=frame_nrm,
             normal_scale=0.85,
-        ),
-        "polymer": MaterialSpec(
-            "Paracord_MattePolymer",
-            base_color_png=polymer_alb,
-            orm_png=polymer_orm,
-            normal_png=polymer_nrm,
-            normal_scale=0.9,
         ),
         "steel": MaterialSpec(
             "Paracord_SteelHardware",
             base_color_png=steel_alb,
             orm_png=steel_orm,
             normal_png=steel_nrm,
-            normal_scale=0.8,
+            normal_scale=0.70,
         ),
         "soot": MaterialSpec(
             "Paracord_Recess",
@@ -2043,298 +2242,233 @@ def build_paracord_grip() -> Dict[str, object]:
             metallic_factor=0.1,
             roughness_factor=0.90,
         ),
-        "paracord": MaterialSpec(
-            "Paracord_550NylonWeave",
-            base_color_png=cord_alb,
-            orm_png=cord_orm,
-            normal_png=cord_nrm,
-            normal_scale=1.35,
+        "paracord_tan": MaterialSpec(
+            "Paracord_TanNylonWeave",
+            base_color_png=tan_alb,
+            orm_png=tan_orm,
+            normal_png=tan_nrm,
+            normal_scale=1.40,
+        ),
+        "paracord_black": MaterialSpec(
+            "Paracord_BlackNylonWeave",
+            base_color_png=blk_alb,
+            orm_png=blk_orm,
+            normal_png=blk_nrm,
+            normal_scale=1.40,
         ),
     }
 
-    cant_tan = math.tan(math.radians(16.0))
-
-    def grip_center_z(y: float) -> float:
-        # Grip body tilts 16 deg forward (-Z) as it descends from y = -0.012
-        drop = max(0.0, -y - 0.012)
-        return -0.002 - drop * cant_tan
-
     nodes: List[MeshNodeBuilder] = []
 
-    # --- Node 1: Top Rail Mount Clamp (y: 0.000 .. -0.012, z: -0.034 .. +0.034, w: 0.027 m) ---
+    # --- Node 1: Top Rail Mount Clamp Bar, Bolt Lugs & VERTICAL Serrated Front Handstop ---
     mount = MeshNodeBuilder("RailMountClamp")
 
-    def saddle_ring(z_val: float, shrink: float = 0.0) -> List[Vec3]:
-        s = shrink
-        # Flat top flush at y = 0.000; chamfered Picatinny/M-LOK saddle down to y = -0.012
+    def clamp_bar_ring(z_val: float, hw: float, y_bot: float, ch: float = 0.0012) -> List[Vec3]:
         return [
-            (0.0112 - s, 0.000, z_val),
-            (-0.0112 + s, 0.000, z_val),
-            (-0.0135 + s, -0.0026, z_val),
-            (-0.0135 + s, -0.0094, z_val),
-            (-0.0114 + s, -0.0120 + s * 0.3, z_val),
-            (0.0114 - s, -0.0120 + s * 0.3, z_val),
-            (0.0135 - s, -0.0094, z_val),
-            (0.0135 - s, -0.0026, z_val),
-        ]
-
-    mount.add_loft(
-        "core_metal",
-        [
-            saddle_ring(-0.0340, 0.0014),
-            saddle_ring(-0.0320, 0.0),
-            saddle_ring(0.0320, 0.0),
-            saddle_ring(0.0340, 0.0014),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-    # Left clamp plate relief seam + twin Allen cross-bolts
-    mount.add_chamfered_box("polymer", (-0.0136, -0.0060, 0.0), (0.0016, 0.0058, 0.056), bevel=0.0004)
-    for bz in (-0.018, 0.018):
-        mount.add_hex_bolt("steel", "soot", (-0.0142, -0.0060, bz), (-1.0, 0.0, 0.0), head_r=0.0026, head_h=0.0017, socket_r=0.0014, socket_d=0.0010)
-        mount.add_lathe("steel", [(0.0, 0.0024), (0.0009, 0.0024), (0.0012, 0.0019)], origin=(0.0133, -0.0060, bz), axis=(1.0, 0.0, 0.0), segments=6, cap_end=True, smooth_ring=False)
-
-    # Rear subtle ergonomic beavertail tang extending smoothly to z = +0.044
-    def tang_ring(z_val: float, hw: float, y_top: float, y_bot: float, ch: float) -> List[Vec3]:
-        return [
-            (hw - ch, y_top, z_val),
-            (-hw + ch, y_top, z_val),
-            (-hw, y_top - ch, z_val),
+            (hw - ch, 0.000, z_val),
+            (-hw + ch, 0.000, z_val),
+            (-hw, -ch, z_val),
             (-hw, y_bot + ch, z_val),
             (-hw + ch, y_bot, z_val),
             (hw - ch, y_bot, z_val),
             (hw, y_bot + ch, z_val),
-            (hw, y_top - ch, z_val),
+            (hw, -ch, z_val),
         ]
 
     mount.add_loft(
-        "core_metal",
+        "frame_metal",
         [
-            tang_ring(0.028, 0.0118, -0.0015, -0.0125, 0.0014),
-            tang_ring(0.038, 0.0102, -0.0018, -0.0110, 0.0014),
-            tang_ring(0.045, 0.0072, -0.0024, -0.0078, 0.0012),
+            clamp_bar_ring(-0.052, 0.0108, -0.0095, 0.0012),
+            clamp_bar_ring(-0.049, 0.0120, -0.0110, 0.0014),
+            clamp_bar_ring(0.047, 0.0120, -0.0110, 0.0014),
+            clamp_bar_ring(0.050, 0.0108, -0.0095, 0.0012),
         ],
         closed=True,
         cap_start=True,
         cap_end=True,
     )
+
+    # Two rounded-square vertical clamp lugs (front z=-0.038, rear z=+0.038)
+    for lz in (-0.038, 0.038):
+        mount.add_chamfered_box("frame_metal", (0.0, -0.0085, lz), (0.0256, 0.0165, 0.0175), bevel=0.0022)
+
+    # PROMINENT VERTICAL FRONT HANDSTOP descending from front clamp lug (y: -0.011 .. -0.042, z: -0.050 .. -0.037)
+    # Concave rear finger curve + 5 crisp horizontal traction ribs/serrations on front (-Z) face (Photos 3 & 4!)
+    fs_stations = [
+        # (y, z_front, z_back, half_w)
+        (-0.0105, -0.0502, -0.0362, 0.0096),
+        (-0.0170, -0.0502, -0.0376, 0.0092),
+        (-0.0245, -0.0500, -0.0398, 0.0088),
+        (-0.0325, -0.0496, -0.0408, 0.0086),
+        (-0.0390, -0.0488, -0.0404, 0.0082),
+        (-0.0420, -0.0476, -0.0414, 0.0068),
+    ]
+    fs_rings: List[List[Vec3]] = []
+    for fy, zf, zb, hw in fs_stations:
+        ch = min(0.0015, hw * 0.25, abs(zb - zf) * 0.28)
+        fs_rings.append([
+            (hw - ch, fy, zf),
+            (-hw + ch, fy, zf),
+            (-hw, fy, zf + ch),
+            (-hw, fy, zb - ch),
+            (-hw + ch, fy, zb),
+            (hw - ch, fy, zb),
+            (hw, fy, zb - ch),
+            (hw, fy, zf + ch),
+        ])
+    mount.add_loft("frame_metal", fs_rings, closed=True, cap_start=True, cap_end=True)
+
+    # 5 crisp horizontal traction ribs/serrations fused cleanly into the front (-Z) barricade face
+    for k in range(5):
+        ry = -0.0150 - k * 0.0056
+        mount.add_chamfered_box("frame_metal", (0.0, ry, -0.0496), (0.0148, 0.0028, 0.0028), bevel=0.0005)
+        mount.add_chamfered_box("soot", (0.0, ry - 0.0024, -0.0494), (0.0140, 0.0012, 0.0018), bevel=0.0002)
     nodes.append(mount)
 
-    # --- Node 2: Skeletonized Angled Metal Core + Flared Front Handstop Lip ---
-    core = MeshNodeBuilder("SkeletonizedCore")
+    # --- Node 2: Skeletal Angled Frame (Diagonal Strut + Curved Rear Handstop Hook) ---
+    frame = MeshNodeBuilder("AngledSkeletalFrame")
 
-    # Lofted octagonal skeletonized core descending at 16 deg forward cant (y: -0.010 .. -0.070)
-    def core_ring(y: float, rx: float, rz_front: float, rz_back: float, cham: float) -> List[Vec3]:
-        zc = grip_center_z(y)
-        zf = zc - rz_front
-        zb = zc + rz_back
+    p_strut_top = (0.0, -0.0110, -0.0320)
+    p_strut_bot = (0.0, -0.0465, 0.0235)
+    strut_dir = v3_norm(v3_sub(p_strut_bot, p_strut_top))
+    u_st = (1.0, 0.0, 0.0)
+    w_st = strut_dir
+    v_st = v3_norm(v3_cross(w_st, u_st))
+    # Ensure v_st points toward the UPPER/FRONT (+Y, -Z) side of the diagonal strut!
+    if v_st[1] < 0.0:
+        v_st = (-v_st[0], -v_st[1], -v_st[2])
+
+    def strut_ring(t: float, hw: float = 0.0090, hh: float = 0.0060, ch: float = 0.0016) -> List[Vec3]:
+        c = v3_add(p_strut_top, v3_scale(v3_sub(p_strut_bot, p_strut_top), t))
+        pts_uv = [
+            (hw - ch, hh),
+            (-hw + ch, hh),
+            (-hw, hh - ch),
+            (-hw, -hh + ch),
+            (-hw + ch, -hh),
+            (hw - ch, -hh),
+            (hw, -hh + ch),
+            (hw, hh - ch),
+        ]
         return [
-            (rx - cham, y, zf),
-            (-rx + cham, y, zf),
-            (-rx, y, zf + cham),
-            (-rx, y, zb - cham),
-            (-rx + cham, y, zb),
-            (rx - cham, y, zb),
-            (rx, y, zb - cham),
-            (rx, y, zf + cham),
+            (
+                c[0] + u_st[0] * pu + v_st[0] * pv,
+                c[1] + u_st[1] * pu + v_st[1] * pv,
+                c[2] + u_st[2] * pu + v_st[2] * pv,
+            )
+            for pu, pv in pts_uv
         ]
 
-    core.add_loft(
-        "core_metal",
-        [
-            core_ring(-0.010, 0.0124, 0.024, 0.022, 0.0026),
-            core_ring(-0.017, 0.0128, 0.021, 0.019, 0.0028),
-            core_ring(-0.022, 0.0112, 0.0155, 0.0150, 0.0024),
-            core_ring(-0.044, 0.0120, 0.0165, 0.0158, 0.0026),
-            core_ring(-0.064, 0.0114, 0.0156, 0.0150, 0.0024),
-            core_ring(-0.070, 0.0124, 0.0168, 0.0160, 0.0026),
-        ],
+    frame.add_loft(
+        "frame_metal",
+        [strut_ring(0.0, 0.0096, 0.0066), strut_ring(0.12, 0.0090, 0.0060), strut_ring(0.88, 0.0090, 0.0060), strut_ring(1.0, 0.0094, 0.0066)],
         closed=True,
         cap_start=True,
         cap_end=True,
     )
 
-    # Exposed skeletonized top collar lightening pockets (dark recessed slots on left & right flanks)
-    for side in (-1.0, 1.0):
-        core.add_chamfered_box("soot", (side * 0.0126, -0.0148, -0.004), (0.0014, 0.0038, 0.018), bevel=0.0004)
-        # Front vertical skeletonized spine rib peeking cleanly at the front collar
-        core.add_chamfered_box(
-            "core_metal",
-            (side * 0.0075, -0.0175, -0.0235),
-            (0.0026, 0.0075, 0.0045),
-            bevel=0.0005,
-        )
+    hook_stations_zy = [
+        (0.0410, -0.0105, 0.0106, 0.0072),
+        (0.0418, -0.0185, 0.0098, 0.0064),
+        (0.0378, -0.0275, 0.0094, 0.0058),
+        (0.0322, -0.0365, 0.0094, 0.0058),
+        (0.0275, -0.0448, 0.0098, 0.0068),
+        (0.0282, -0.0508, 0.0092, 0.0064),
+        (0.0265, -0.0526, 0.0074, 0.0046),
+    ]
+    hook_rings: List[List[Vec3]] = []
+    for zc, yc, hw, hz in hook_stations_zy:
+        ch = min(0.0018, hw * 0.25, hz * 0.30)
+        hook_rings.append([
+            (hw - ch, yc, zc - hz),
+            (-hw + ch, yc, zc - hz),
+            (-hw, yc, zc - hz + ch),
+            (-hw, yc, zc + hz - ch),
+            (-hw + ch, yc, zc + hz),
+            (hw - ch, yc, zc + hz),
+            (hw, yc, zc + hz - ch),
+            (hw, yc, zc - hz + ch),
+        ])
+    frame.add_loft("frame_metal", hook_rings, closed=True, cap_start=True, cap_end=True)
+    frame.add_chamfered_box("frame_metal", (0.0, -0.0455, 0.0235), (0.0190, 0.0105, 0.0145), bevel=0.0020)
+    nodes.append(frame)
 
-    # Flared Ergonomic Front Handstop Lip (sweeping forward-downward to z = -0.056, y = -0.026)
-    def handstop_ring(t: float) -> List[Vec3]:
-        # t in [0..1] from clamp underside forward-downward to curved handstop index tip
-        z_center = -0.022 - t * 0.032
-        y_top = -0.004 - (t ** 1.4) * 0.015
-        y_bot = -0.017 - math.sin(t * math.pi * 0.72) * 0.0125
-        hw = 0.0126 - t * 0.0038
-        ch = 0.0020 * (1.0 - 0.3 * t)
-        return [
-            (hw - ch, y_top, z_center),
-            (-hw + ch, y_top, z_center),
-            (-hw, y_top - ch, z_center),
-            (-hw, y_bot + ch, z_center),
-            (-hw + ch, y_bot, z_center),
-            (hw - ch, y_bot, z_center),
-            (hw, y_bot + ch, z_center),
-            (hw, y_top - ch, z_center),
-        ]
-
-    hs_stations = [handstop_ring(i / 6.0) for i in range(7)]
-    core.add_loft("core_metal", hs_stations, closed=True, cap_start=True, cap_end=True)
-    # Textured front grip serrations on handstop face
-    for k in range(3):
-        frac = 0.35 + k * 0.22
-        zz = -0.022 - frac * 0.032
-        yy = -0.017 - math.sin(frac * math.pi * 0.72) * 0.0125
-        core.add_chamfered_box("polymer", (0.0, yy - 0.0004, zz), (0.014, 0.0014, 0.0022), bevel=0.0003)
-    nodes.append(core)
-
-    # --- Node 3: Sculpted 3D 550 Paracord Helical Wrap + Rear Cobra-Weave Seam ---
+    # --- Node 3: Dual-Tone 550 Paracord Wrap (10 Tan Upper Strands + 12 Black Lower Strands) ---
     wrap = MeshNodeBuilder("ParacordWrap550")
+    t_start = 0.14
+    t_end = 0.86
 
-    # Continuous 11-turn tightly wound 3D helical paracord coil around the canted core
-    # y spans -0.0185 .. -0.0645 (height 0.046 m, 11 turns => pitch 0.00418 m, cord diam ~0.0045 m)
-    turns = 11.0
-    steps_per_turn = 34
-    total_steps = int(turns * steps_per_turn)
-    y_top_wrap = -0.0188
-    y_bot_wrap = -0.0642
-
-    helix_pts: List[Vec3] = []
-    for i in range(total_steps + 1):
-        t = i / total_steps
-        theta = t * turns * math.pi * 2.0
-        y = y_top_wrap + (y_bot_wrap - y_top_wrap) * t
-        zc = grip_center_z(y)
-        # Subtle ergonomic palm swell in the middle of the grip + realistic cord tension profile
-        swell = 1.0 + 0.085 * math.sin(t * math.pi)
-        # Oval cross-section: outer wrap width ~0.034 m (rx_center = 0.0146 + cord_r 0.0024 = 0.0170)
-        # Outer wrap depth ~0.040 m (rz_center = 0.0176 + cord_r 0.0024 = 0.0200)
-        # Slight squircle shaping so cord hugs the chamfered core snugly
-        c_th = math.cos(theta)
-        s_th = math.sin(theta)
-        sq = 1.0 + 0.04 * (c_th * c_th * s_th * s_th * 4.0)
-        rx_wrap = 0.0145 * swell * sq
-        rz_wrap = 0.0174 * swell * sq
-        # Tiny organic hand-wrapped irregularity (+/- 0.15 mm)
-        organic = 1.0 + 0.009 * math.sin(theta * 3.0 + t * 17.0)
-        px = rx_wrap * c_th * organic
-        pz = zc + rz_wrap * s_th * organic
-        helix_pts.append((px, y, pz))
-
-    def radial_out_hint(idx: int, pt: Vec3, _tan: Vec3) -> Vec3:
-        zc = grip_center_z(pt[1])
-        return v3_norm((pt[0], 0.0, pt[2] - zc), (1.0, 0.0, 0.0))
-
-    wrap.add_swept_tube(
-        "paracord",
-        helix_pts,
-        rx=0.00235,
-        ry=0.00225,
-        radial_segments=10,
-        uv_u_per_meter=42.0,
-        uv_v_repeats=1.0,
-        cap_start=True,
-        cap_end=True,
-        up_hint=radial_out_hint,
-    )
-
-    # Rear vertical cobra-weave / whipping seam along +Z spine (9 interlocking braided crossover bights)
-    num_knots = 9
-    for k in range(num_knots):
-        tk = (k + 0.5) / num_knots
-        yk = y_top_wrap + (y_bot_wrap - y_top_wrap) * tk
-        zc = grip_center_z(yk)
-        swell = 1.0 + 0.085 * math.sin(tk * math.pi)
-        z_back = zc + 0.0178 * swell
-        sgn = 1.0 if (k % 2 == 0) else -1.0
-        # Sculpted knotted S-bight crossing over the rear spine
-        bight: List[Vec3] = []
-        for j in range(13):
-            u = j / 12.0  # 0..1 from left side over rear spine to right side
-            ang = (u - 0.5) * math.pi
-            bx = math.sin(ang) * 0.0068 * sgn
-            bz = z_back + math.cos(ang) * 0.0026 + 0.0005
-            by = yk + (u - 0.5) * 0.0026 + 0.0008 * math.sin(u * math.pi)
-            bight.append((bx, by, bz))
+    # 12 tightly wound BLACK 550 paracord coils wrapping the lower/underside & core of the strut
+    n_black = 12
+    for k in range(n_black):
+        tk = t_start + (t_end - t_start) * ((k + 0.5) / n_black)
+        c = v3_add(p_strut_top, v3_scale(v3_sub(p_strut_bot, p_strut_top), tk))
+        swell = 1.0 + 0.05 * math.sin(((k + 0.5) / n_black) * math.pi)
+        strand_pts: List[Vec3] = []
+        # Full loop around the diagonal strut with slight diagonal pitch
+        segs = 20
+        for j in range(segs + 1):
+            ang = (j / segs) * math.pi * 2.0
+            ca, sa = math.cos(ang), math.sin(ang)
+            ru = 0.0102 * swell
+            rv = 0.0074 * swell
+            dw = (j / segs - 0.5) * 0.0022
+            strand_pts.append((
+                c[0] + u_st[0] * ru * ca + v_st[0] * rv * sa + w_st[0] * dw,
+                c[1] + u_st[1] * ru * ca + v_st[1] * rv * sa + w_st[1] * dw,
+                c[2] + u_st[2] * ru * ca + v_st[2] * rv * sa + w_st[2] * dw,
+            ))
         wrap.add_swept_tube(
-            "paracord",
-            bight,
-            rx=0.00205,
+            "paracord_black",
+            strand_pts,
+            rx=0.00195,
             ry=0.00185,
             radial_segments=8,
-            uv_u_per_meter=44.0,
-            uv_v_repeats=1.0,
+            uv_u_per_meter=48.0,
+            cap_start=False,
+            cap_end=False,
+        )
+
+    # 10 distinct TAN/COYOTE 550 paracord braided bights laced along the UPPER/FRONT (+v_st) ridge
+    n_tan = 10
+    for k in range(n_tan):
+        tk = t_start + (t_end - t_start) * ((k + 0.5) / n_tan)
+        c = v3_add(p_strut_top, v3_scale(v3_sub(p_strut_bot, p_strut_top), tk))
+        swell = 1.0 + 0.06 * math.sin(((k + 0.5) / n_tan) * math.pi)
+        sgn = 1.0 if (k % 2 == 0) else -1.0
+        bight: List[Vec3] = []
+        # Sweeps over the entire upper arc (-100 deg .. +100 deg around +v_st) so all 10 tan strands read clearly in side profile!
+        for j in range(15):
+            u = j / 14.0
+            ang = (u - 0.5) * math.pi * 1.12
+            du = math.sin(ang) * 0.0110 * swell * sgn
+            dv = math.cos(ang) * 0.0092 * swell + 0.0012
+            dw = (u - 0.5) * 0.0028 * sgn
+            bight.append((
+                c[0] + u_st[0] * du + v_st[0] * dv + w_st[0] * dw,
+                c[1] + u_st[1] * du + v_st[1] * dv + w_st[1] * dw,
+                c[2] + u_st[2] * du + v_st[2] * dv + w_st[2] * dw,
+            ))
+        wrap.add_swept_tube(
+            "paracord_tan",
+            bight,
+            rx=0.00180,
+            ry=0.00170,
+            radial_segments=8,
+            uv_u_per_meter=48.0,
             cap_start=True,
             cap_end=True,
         )
-
-    # Top & bottom tucked cord tail ends feeding cleanly into the skeletonized frame tie-off slots
-    top_tail = [
-        (0.0095, -0.0188, grip_center_z(-0.0188) + 0.0145),
-        (0.0075, -0.0172, grip_center_z(-0.0172) + 0.0162),
-        (0.0030, -0.0155, grip_center_z(-0.0155) + 0.0158),
-        (0.0000, -0.0142, grip_center_z(-0.0142) + 0.0120),
-    ]
-    wrap.add_swept_tube("paracord", top_tail, rx=0.0021, ry=0.0020, radial_segments=8, uv_u_per_meter=42.0)
-
-    bot_tail = [
-        (-0.0085, -0.0642, grip_center_z(-0.0642) + 0.0145),
-        (-0.0060, -0.0658, grip_center_z(-0.0658) + 0.0158),
-        (-0.0015, -0.0672, grip_center_z(-0.0672) + 0.0145),
-        (0.0000, -0.0680, grip_center_z(-0.0680) + 0.0105),
-    ]
-    wrap.add_swept_tube("paracord", bot_tail, rx=0.0021, ry=0.0020, radial_segments=8, uv_u_per_meter=42.0)
     nodes.append(wrap)
 
-    # --- Node 4: Bottom Pommel Endcap (y: -0.066 .. -0.078) ---
-    pommel = MeshNodeBuilder("BottomPommelCap")
-
-    def cap_ring(y: float, rx: float, rz: float, cham: float) -> List[Vec3]:
-        zc = grip_center_z(y)
-        return [
-            (rx - cham, y, zc - rz),
-            (-rx + cham, y, zc - rz),
-            (-rx, y, zc - rz + cham),
-            (-rx, y, zc + rz - cham),
-            (-rx + cham, y, zc + rz),
-            (rx - cham, y, zc + rz),
-            (rx, y, zc + rz - cham),
-            (rx, y, zc - rz + cham),
-        ]
-
-    pommel.add_loft(
-        "polymer",
-        [
-            cap_ring(-0.0660, 0.0142, 0.0176, 0.0032),
-            cap_ring(-0.0685, 0.0152, 0.0188, 0.0034),
-            cap_ring(-0.0745, 0.0146, 0.0180, 0.0034),
-            cap_ring(-0.0780, 0.0114, 0.0144, 0.0028),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-    # Recessed hex retention screw centered on the underside of the pommel
-    zc_bot = grip_center_z(-0.0780)
-    pommel.add_hex_bolt(
-        "steel",
-        "soot",
-        (0.0, -0.0772, zc_bot),
-        (0.0, -1.0, 0.0),
-        head_r=0.0036,
-        head_h=0.0011,
-        socket_r=0.0018,
-        socket_d=0.0010,
-    )
-    nodes.append(pommel)
+    # --- Node 4: Clamp Hardware (Recessed Steel Hex Cross-Bolts & Side Groove) ---
+    hw_node = MeshNodeBuilder("ClampHardware")
+    for lz in (-0.038, 0.038):
+        hw_node.add_hex_bolt("steel", "soot", (-0.0124, -0.0085, lz), (-1.0, 0.0, 0.0), head_r=0.0031, head_h=0.0016, socket_r=0.0016, socket_d=0.0011)
+        hw_node.add_hex_bolt("steel", "soot", (0.0124, -0.0085, lz), (1.0, 0.0, 0.0), head_r=0.0031, head_h=0.0016, socket_r=0.0016, socket_d=0.0011)
+    for side in (-1.0, 1.0):
+        hw_node.add_chamfered_box("soot", (side * 0.0119, -0.0055, 0.0), (0.0010, 0.0028, 0.044), bevel=0.0003)
+    nodes.append(hw_node)
 
     out_path = ROOT_DIR / "Attachments" / "paracord_grip" / "paracord_grip.glb"
     stats = write_glb(out_path, "ParacordGrip", nodes, materials)
@@ -2343,452 +2477,289 @@ def build_paracord_grip() -> Dict[str, object]:
 
 
 # ---------------------------------------------------------------------------
-# 3. Quartermaster Suppressor (JAK Series Muzzle)
+# 3. Quartermaster Suppressor (MW3 Season 5 — Sculpted Bulbous Cylindrical)
 # ---------------------------------------------------------------------------
 
 def build_quartermaster_suppressor() -> Dict[str, object]:
     """
-    Origin (0, 0, 0): rear QD collar barrel shoulder; extends forward along -Z to z = -0.172 m.
+    Origin (0, 0, 0): rear mounting collar barrel shoulder; extends forward along -Z to z = -0.172 m.
     MuzzlePoint in .tscn: (0.0, 0.0, -0.175).
-    Signature JAK chunky hybrid flow-through suppressor + ported compensator:
-      - Rear QD collar (Ø 0.038 m) with steel ratchet ring, knurled grip band & wrench flats
-      - Rear stepped blast expansion sleeve transitioning to chunky 0.048 x 0.050 m boxy-octagonal body
-      - Mid-body with REAL physically open lateral recoil ports (3 bays x 2 sides) & 2 top compensator slots
-        exposing the gleaming brushed raw-steel lathed inner baffle core cylinder!
-      - Heavy tapered front flow-through endcap with 8 radial forward exhaust vents + deep Ø 0.011 m bore
+    Matches MW3 Season 5 Quartermaster Suppressor silhouette:
+      - Rear stepped dark cylindrical mounting collar (z: 0.000 .. -0.022)
+      - Large-bore sculpted bulbous torpedo-profiled graphite gunmetal body (z: -0.018 .. -0.126,
+        max radius 0.0255 m = Ø 51 mm)
+      - Signature left & right circular recessed 3-vane / 3-blade side baffle pockets (z = -0.048)
+      - Slotted/fluted rounded-nose satin-charcoal muzzle cap (z: -0.125 .. -0.172) with
+        10 longitudinal pill-shaped vents & deep Ø 0.012 m central bore!
     """
-    cerakote_alb, cerakote_orm, cerakote_nrm = make_anodized_metal_textures(
-        base_rgb=(0.105, 0.112, 0.125),
-        metallic=0.64,
-        roughness=0.48,
-        grain_strength=0.055,
-        aniso_stretch=2,
-        seed=307,
+    body_alb, body_orm, body_nrm = make_beadblast_gunmetal_textures(
+        base_rgb=(0.24, 0.26, 0.29),
+        metallic=0.76,
+        roughness=0.42,
+        size=256,
+        seed=809,
+        normal_strength=1.1,
     )
-    steel_alb, steel_orm, steel_nrm = make_heat_tinted_steel_textures()
+    cap_alb, cap_orm, cap_nrm = make_beadblast_gunmetal_textures(
+        base_rgb=(0.115, 0.122, 0.135),
+        metallic=0.68,
+        roughness=0.48,
+        size=256,
+        seed=829,
+        normal_strength=1.2,
+    )
     soot_alb, soot_orm, soot_nrm = make_polymer_stipple_textures(
-        base_rgb=(0.035, 0.038, 0.042),
+        base_rgb=(0.032, 0.035, 0.040),
         roughness=0.92,
         metallic=0.10,
         seed=337,
     )
 
     materials = {
-        "cerakote": MaterialSpec(
-            "QM_CerakoteShroud",
-            base_color_png=cerakote_alb,
-            orm_png=cerakote_orm,
-            normal_png=cerakote_nrm,
-            normal_scale=0.9,
+        "gunmetal_body": MaterialSpec(
+            "QM_BeadblastGunmetal",
+            base_color_png=body_alb,
+            orm_png=body_orm,
+            normal_png=body_nrm,
+            normal_scale=0.80,
         ),
-        "raw_steel": MaterialSpec(
-            "QM_BrushedRawSteelCore",
-            base_color_png=steel_alb,
-            orm_png=steel_orm,
-            normal_png=steel_nrm,
-            normal_scale=1.05,
+        "charcoal_cap": MaterialSpec(
+            "QM_SatinCharcoalCap",
+            base_color_png=cap_alb,
+            orm_png=cap_orm,
+            normal_png=cap_nrm,
+            normal_scale=0.85,
         ),
         "soot": MaterialSpec(
             "QM_CarbonSootInterior",
             base_color_png=soot_alb,
             orm_png=soot_orm,
             normal_png=soot_nrm,
-            normal_scale=0.7,
+            normal_scale=0.70,
         ),
     }
 
     nodes: List[MeshNodeBuilder] = []
 
-    # Shared boxy-octagonal shroud dimensions: 0.048 m (X) x 0.050 m (Y)
-    HW = 0.0240
-    HH = 0.0250
-    CHAM = 0.0076
-
-    def oct_profile(hw: float, hh: float, ch: float, z_val: float) -> List[Vec3]:
-        # 8 vertices CCW looking from +Z toward -Z
-        return [
-            (hw - ch, hh, z_val),      # 0 top-right
-            (-hw + ch, hh, z_val),     # 1 top-left
-            (-hw, hh - ch, z_val),     # 2 left-top
-            (-hw, -hh + ch, z_val),    # 3 left-bot
-            (-hw + ch, -hh, z_val),    # 4 bot-left
-            (hw - ch, -hh, z_val),     # 5 bot-right
-            (hw, -hh + ch, z_val),     # 6 right-bot
-            (hw, hh - ch, z_val),      # 7 right-top
-        ]
-
-    # --- Node 1: Rear QD Mounting Collar (z: 0.000 .. -0.026, Ø 0.038 m) ---
-    # Note: axis = (0, 0, -1) so positive axial coordinates a = -z increase forward,
-    # giving exact outward normals for exterior profiles and inward normals when a decreases!
-    qd = MeshNodeBuilder("QDMountCollar")
-    # Rear shoulder & barrel socket sleeve (continuous outer + inner bore profile)
-    qd.add_lathe(
-        "cerakote",
+    # --- Node 1: Rear Mounting Collar (z: 0.000 .. -0.022) ---
+    collar = MeshNodeBuilder("RearMountCollar")
+    collar.add_lathe(
+        "charcoal_cap",
         [
             (0.0000, 0.0110),
-            (0.0000, 0.0165),
-            (0.0018, 0.0185),
-            (0.0036, 0.0185),
+            (0.0000, 0.0162),
+            (0.0020, 0.0182),
+            (0.0075, 0.0182),
+            (0.0085, 0.0170),
+            (0.0110, 0.0170),
+            (0.0122, 0.0186),
+            (0.0220, 0.0186),
         ],
-        origin=(0.0, 0.0, 0.0),
-        axis=(0.0, 0.0, -1.0),
-        segments=32,
-        cap_start=False,
-        cap_end=False,
-    )
-    # Dark inner barrel mounting socket recess at rear face (a: 0.012 -> 0.000, inner cavity)
-    qd.add_lathe(
-        "soot",
-        [
-            (0.0120, 0.0001),
-            (0.0120, 0.0110),
-            (0.0000, 0.0110),
-        ],
-        origin=(0.0, 0.0, 0.0),
-        axis=(0.0, 0.0, -1.0),
-        segments=24,
-    )
-    # Brushed-steel QD ratchet locking teeth ring (signature silver accent at rear collar!)
-    qd.add_knurled_band(
-        "raw_steel",
-        origin=(0.0, 0.0, 0.0),
-        axis=(0.0, 0.0, -1.0),
-        a0=0.0032,
-        a1=0.0108,
-        r_inner=0.0176,
-        r_outer=0.0193,
-        teeth=24,
-        bevel=0.0006,
-    )
-    # Dark Cerakote knurled tactical grip collar
-    qd.add_knurled_band(
-        "cerakote",
-        origin=(0.0, 0.0, 0.0),
-        axis=(0.0, 0.0, -1.0),
-        a0=0.0108,
-        a1=0.0205,
-        r_inner=0.0180,
-        r_outer=0.0192,
-        teeth=30,
-        bevel=0.0005,
-    )
-    # Wrench flat hub & transition ring (z: -0.0205 .. -0.0265)
-    qd.add_loft(
-        "cerakote",
-        [
-            oct_profile(0.0188, 0.0194, 0.0068, -0.0205),
-            oct_profile(0.0192, 0.0198, 0.0070, -0.0255),
-            oct_profile(0.0186, 0.0192, 0.0068, -0.0265),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-    # QD locking lever latch on right-bottom flank
-    qd.add_chamfered_box("raw_steel", (0.0188, -0.0055, -0.0135), (0.0036, 0.0064, 0.0145), bevel=0.0006)
-    nodes.append(qd)
-
-    # --- Node 2: Rear Blast Expansion Section (z: -0.026 .. -0.068) ---
-    blast = MeshNodeBuilder("RearBlastSection")
-    # Exposed brushed-steel expansion flange ring (gives sharp silver contrast ring behind the shroud)
-    blast.add_lathe(
-        "raw_steel",
-        [
-            (0.0260, 0.0192),
-            (0.0278, 0.0218),
-            (0.0325, 0.0218),
-            (0.0340, 0.0206),
-        ],
-        origin=(0.0, 0.0, 0.0),
-        axis=(0.0, 0.0, -1.0),
-        segments=32,
-        cap_start=False,
-        cap_end=False,
-    )
-    # Stepped transition into chunky 0.048 x 0.050 m boxy-octagonal blast shroud
-    blast.add_loft(
-        "cerakote",
-        [
-            oct_profile(0.0206, 0.0214, 0.0074, -0.0330),
-            oct_profile(0.0238, 0.0248, 0.0078, -0.0365),
-            oct_profile(HW, HH, CHAM, -0.0665),
-            oct_profile(HW - 0.0008, HH - 0.0008, CHAM, -0.0680),
-        ],
-        closed=True,
-        cap_start=True,
-        cap_end=True,
-    )
-    # Longitudinal machined cooling flutes / relief ribs on all 4 cardinal faces
-    for side in (-1.0, 1.0):
-        # Recessed dark flute channels + raised twin guide rails on left/right
-        blast.add_chamfered_box("soot", (side * (HW - 0.0003), 0.0, -0.051), (0.0012, 0.014, 0.022), bevel=0.0004)
-        for dy in (-0.0105, 0.0105):
-            blast.add_chamfered_box("cerakote", (side * (HW + 0.0005), dy, -0.051), (0.0014, 0.0040, 0.024), bevel=0.0004)
-        # Retention Allen pins on sides
-        blast.add_hex_bolt("raw_steel", "soot", (side * HW, 0.0, -0.0385), (side, 0.0, 0.0), head_r=0.0019, head_h=0.0009, socket_r=0.0010, socket_d=0.0007)
-    # Top & bottom flutes
-    for sy in (-1.0, 1.0):
-        blast.add_chamfered_box("soot", (0.0, sy * (HH - 0.0003), -0.051), (0.012, 0.0012, 0.022), bevel=0.0004)
-        for dx in (-0.0095, 0.0095):
-            blast.add_chamfered_box("cerakote", (dx, sy * (HH + 0.0005), -0.051), (0.0038, 0.0014, 0.024), bevel=0.0004)
-    nodes.append(blast)
-
-    # --- Node 3: Brushed Raw-Steel Inner Baffle Core (VISIBLE THROUGH OPEN PORTS!) ---
-    core = MeshNodeBuilder("InnerBaffleCore")
-    # Cylindrical raw-steel/heat-tinted core (Ø 0.0388 m max) running a = 0.062 .. 0.146 (z = -0.062 .. -0.146)
-    # Sculpted with aggressive circumferential baffle collars & gas-expansion grooves aligned to the 3 port bays!
-    baffle_profile: List[Tuple[float, float]] = [(0.062, 0.0186)]
-    bay_centers_a = (0.081, 0.105, 0.129)
-    for ac in bay_centers_a:
-        # Increasing a = moving forward along -Z
-        baffle_profile.extend([
-            (ac - 0.0105, 0.0193),
-            (ac - 0.0085, 0.0193),
-            (ac - 0.0070, 0.0160),
-            (ac - 0.0032, 0.0160),
-            (ac - 0.0018, 0.0192),
-            (ac + 0.0018, 0.0192),
-            (ac + 0.0032, 0.0160),
-            (ac + 0.0070, 0.0160),
-            (ac + 0.0085, 0.0193),
-            (ac + 0.0105, 0.0193),
-        ])
-    baffle_profile.append((0.146, 0.0186))
-    core.add_lathe(
-        "raw_steel",
-        baffle_profile,
         origin=(0.0, 0.0, 0.0),
         axis=(0.0, 0.0, -1.0),
         segments=36,
+        cap_start=False,
+        cap_end=False,
+    )
+    # Recessed dark inner barrel mounting socket
+    collar.add_lathe(
+        "soot",
+        [
+            (0.0140, 0.0001),
+            (0.0140, 0.0110),
+            (0.0000, 0.0110),
+        ],
+        origin=(0.0, 0.0, 0.0),
+        axis=(0.0, 0.0, -1.0),
+        segments=24,
+    )
+    nodes.append(collar)
+
+    # --- Node 2: Sculpted Bulbous Cylindrical Body (z: -0.018 .. -0.126) ---
+    body = MeshNodeBuilder("SculptedBulbousBody")
+    # Smooth organic torpedo-like swell peaking at R = 0.0255 m around z = -0.055 .. -0.080
+    body_profile: List[Tuple[float, float]] = [
+        (0.0180, 0.0184),
+        (0.0235, 0.0196),
+        (0.0295, 0.0222),
+        (0.0360, 0.0242),
+        (0.0440, 0.0251),
+        (0.0540, 0.0255),
+        (0.0680, 0.0255),
+        (0.0820, 0.0252),
+        (0.0950, 0.0244),
+        (0.1070, 0.0233),
+        (0.1180, 0.0223),
+        (0.1228, 0.0218),
+        (0.1240, 0.0203),  # Crisp circumferential parting groove
+        (0.1256, 0.0203),
+        (0.1264, 0.0212),
+    ]
+    body.add_lathe(
+        "gunmetal_body",
+        body_profile,
+        origin=(0.0, 0.0, 0.0),
+        axis=(0.0, 0.0, -1.0),
+        segments=40,
         cap_start=True,
         cap_end=True,
         smooth_ring=True,
-        uv_scale=16.0,
-    )
-    # Dark carbon-soot inner gas-bleed slot accents recessed into the baffle groove walls (lateral & top)
-    for ac in bay_centers_a:
-        zc = -ac
-        for dz in (-0.0051, 0.0051):
-            for side in (-1.0, 1.0):
-                core.add_chamfered_box("soot", (side * 0.0161, 0.0, zc + dz), (0.0010, 0.0105, 0.0030), bevel=0.00025)
-            core.add_chamfered_box("soot", (0.0, 0.0161, zc + dz), (0.0095, 0.0010, 0.0030), bevel=0.00025)
-    nodes.append(core)
-
-    # --- Node 4: Outer Ported Boxy-Octagonal Shroud Skeleton (z: -0.066 .. -0.144) ---
-    shroud = MeshNodeBuilder("PortedOuterShroud")
-
-    def add_hollow_oct_rib(z0: float, z1: float, hw_out: float, hh_out: float, ch_out: float, r_in: float = 0.0198) -> None:
-        """Build a chunky circumferential octagonal bulkhead rib with a real circular/octagonal inner bore."""
-        buf = shroud.mat("cerakote")
-        b = 0.0008
-        # 8-vertex outer profile & 8-vertex inner octagon clearing the R=0.0193 steel core
-        out_f = oct_profile(hw_out - b, hh_out - b, ch_out, z0)
-        out_m0 = oct_profile(hw_out, hh_out, ch_out, z0 - b)
-        out_m1 = oct_profile(hw_out, hh_out, ch_out, z1 + b)
-        out_b = oct_profile(hw_out - b, hh_out - b, ch_out, z1)
-
-        # Inner ring matches angular order of oct_profile (indices 0..7)
-        in_angles = [
-            math.radians(67.5),
-            math.radians(112.5),
-            math.radians(157.5),
-            math.radians(202.5),
-            math.radians(247.5),
-            math.radians(292.5),
-            math.radians(337.5),
-            math.radians(22.5),
-        ]
-        in_f = [(math.cos(a) * r_in, math.sin(a) * r_in, z0) for a in in_angles]
-        in_b = [(math.cos(a) * r_in, math.sin(a) * r_in, z1) for a in in_angles]
-
-        # Outer chamfered band
-        shroud.add_loft("cerakote", [out_f, out_m0, out_m1, out_b], closed=True, cap_start=False, cap_end=False)
-        # Inner bore wall facing inward
-        shroud.add_loft("cerakote", [in_f, in_b], closed=True, cap_start=False, cap_end=False, flip=True)
-        # Annular rear (+Z = z0) and front (-Z = z1) faces
-        for i in range(8):
-            ii = (i + 1) % 8
-            # z0 face points +Z
-            p0, p1, p2, p3 = out_f[i], out_f[ii], in_f[ii], in_f[i]
-            if v3_cross(v3_sub(p1, p0), v3_sub(p2, p0))[2] < 0.0:
-                buf.add_flat_quad(p0, p3, p2, p1, uv_scale=12.0)
-            else:
-                buf.add_flat_quad(p0, p1, p2, p3, uv_scale=12.0)
-            # z1 face points -Z
-            q0, q1, q2, q3 = out_b[i], out_b[ii], in_b[ii], in_b[i]
-            if v3_cross(v3_sub(q1, q0), v3_sub(q2, q0))[2] > 0.0:
-                buf.add_flat_quad(q0, q3, q2, q1, uv_scale=12.0)
-            else:
-                buf.add_flat_quad(q0, q1, q2, q3, uv_scale=12.0)
-
-    # 4 heavy raised circumferential reinforcing bulkhead ribs framing the 3 port bays
-    rib_spans = (
-        (-0.0660, -0.0725),
-        (-0.0895, -0.0965),
-        (-0.1135, -0.1205),
-        (-0.1375, -0.1440),
-    )
-    for rz0, rz1 in rib_spans:
-        add_hollow_oct_rib(rz0, rz1, HW + 0.0009, HH + 0.0009, CHAM + 0.0003, r_in=0.0198)
-
-    # 3 Port Bays: REAL physically open lateral recoil ports (left & right) + 2 open top compensator slots!
-    bay_spans = (
-        (-0.0720, -0.0900, True),   # Bay 0: open sides + open top vent slot
-        (-0.0960, -0.1140, True),   # Bay 1: open sides + open top vent slot
-        (-0.1200, -0.1380, False),  # Bay 2: open sides + bridged top armor plate
+        uv_scale=10.0,
     )
 
-    for bz0, bz1, open_top in bay_spans:
-        # 4 longitudinal chamfered corner armor beams (leaving X=±0.024 lateral ports wide open from y=-0.0145..+0.0155!)
-        # Top-right & top-left corner beams
-        for sx in (-1.0, 1.0):
-            # Upper corner armor beam (spans x: sx*(0.0108..0.0240), y: +0.0155..+0.0250)
-            beam_top_2d = [
-                (sx * 0.0108, 0.0250),
-                (sx * (HW - CHAM), 0.0250),
-                (sx * HW, HH - CHAM),
-                (sx * HW, 0.0152),
-                (sx * 0.0195, 0.0152),
-                (sx * 0.0160, 0.0195),
-                (sx * 0.0108, 0.0212),
-            ]
-            if sx < 0.0:
-                beam_top_2d = list(reversed(beam_top_2d))
-            shroud.add_loft(
-                "cerakote",
-                [
-                    [(px, py, bz0) for (px, py) in beam_top_2d],
-                    [(px, py, bz1) for (px, py) in beam_top_2d],
-                ],
-                closed=True,
-                cap_start=True,
-                cap_end=True,
-            )
+    # Subtle raised dorsal (+Y) & ventral (-Y) longitudinal contour ribs hugging the curved sleeve
+    def body_radius_at(a: float) -> float:
+        for i in range(len(body_profile) - 1):
+            a0, r0 = body_profile[i]
+            a1, r1 = body_profile[i + 1]
+            if a0 <= a <= a1:
+                t = (a - a0) / max(1e-6, a1 - a0)
+                return r0 + (r1 - r0) * t
+        return 0.022
 
-            # Lower corner armor beam (spans x: sx*(0.0110..0.0240), y: -0.0250..-0.0148)
-            beam_bot_2d = [
-                (sx * 0.0110, -0.0250),
-                (sx * (HW - CHAM), -0.0250),
-                (sx * HW, -(HH - CHAM)),
-                (sx * HW, -0.0148),
-                (sx * 0.0195, -0.0148),
-                (sx * 0.0158, -0.0195),
-                (sx * 0.0110, -0.0210),
-            ]
-            if sx > 0.0:
-                beam_bot_2d = list(reversed(beam_bot_2d))
-            shroud.add_loft(
-                "cerakote",
-                [
-                    [(px, py, bz0) for (px, py) in beam_bot_2d],
-                    [(px, py, bz1) for (px, py) in beam_bot_2d],
-                ],
-                closed=True,
-                cap_start=True,
-                cap_end=True,
-            )
+    for sy in (-1.0, 1.0):
+        rib_stations: List[List[Vec3]] = []
+        for k in range(10):
+            a = 0.028 + k * (0.091 / 9.0)
+            rr = body_radius_at(a) - 0.0012
+            z = -a
+            hw = 0.0046 if (0 < k < 9) else 0.0032
+            y_in = sy * (rr - 0.0020)
+            y_out = sy * (rr + 0.0024)
+            y0, y1 = (y_in, y_out) if sy > 0.0 else (y_out, y_in)
+            rib_stations.append([
+                (hw, y0, z),
+                (-hw, y0, z),
+                (-hw * 0.72, y1, z),
+                (hw * 0.72, y1, z),
+            ])
+        body.add_loft("gunmetal_body", rib_stations, closed=True, cap_start=True, cap_end=True)
 
-        # Solid bottom structural spine bridging lower corner beams across every bay
-        z_mid = (bz0 + bz1) * 0.5
-        z_len = abs(bz1 - bz0) + 0.001
-        shroud.add_chamfered_box("cerakote", (0.0, -0.0230, z_mid), (0.024, 0.0040, z_len), bevel=0.0005)
-        # Raised bottom heat-sink spine rib
-        shroud.add_chamfered_box("cerakote", (0.0, -0.0250, z_mid), (0.010, 0.0016, z_len - 0.003), bevel=0.0004)
-
-        if not open_top:
-            # Bay 2 top armor bridge with chamfered gas-vent accents
-            shroud.add_chamfered_box("cerakote", (0.0, 0.0231, z_mid), (0.0235, 0.0038, z_len), bevel=0.0005)
-            shroud.add_chamfered_box("soot", (0.0, 0.0249, z_mid), (0.010, 0.0008, z_len - 0.006), bevel=0.0002)
-
-    # Small recessed structural bolts on the 45-degree chamfered corner facets at front & rear bulkheads
-    for rz in (-0.0692, -0.1408):
-        for sx in (-1.0, 1.0):
-            for sy in (-1.0, 1.0):
-                n_dir = v3_norm((sx, sy, 0.0))
-                bx = sx * (HW - CHAM * 0.5)
-                by = sy * (HH - CHAM * 0.5)
-                shroud.add_hex_bolt("raw_steel", "soot", (bx, by, rz), n_dir, head_r=0.0016, head_h=0.0007, socket_r=0.0008, socket_d=0.0005)
-    nodes.append(shroud)
-
-    # --- Node 5: Front Flow-Through Endcap (z: -0.142 .. -0.172, deep Ø 0.011 m bore + 8 radial exhaust vents) ---
-    front = MeshNodeBuilder("FrontFlowThroughEndcap")
-
-    # Tapered boxy-octagonal outer front shell (hollow around Ø 0.0336 m front crown recess)
-    front_ring_outer = [
-        oct_profile(HW, HH, CHAM, -0.1420),
-        oct_profile(HW - 0.0006, HH - 0.0006, CHAM, -0.1550),
-        oct_profile(0.0218, 0.0226, 0.0074, -0.1680),
-        oct_profile(0.0204, 0.0212, 0.0070, -0.1720),
-    ]
-    front.add_loft("cerakote", front_ring_outer, closed=True, cap_start=True, cap_end=False)
-
-    # Watertight annular front face connecting 8-vertex outer octagonal rim (z = -0.172)
-    # to exact 32-segment circular crown recess (R = 0.0168)
-    outer_rim = front_ring_outer[-1]
-    buf_f = front.mat("cerakote")
-    crown_r = 0.0168
-    u_f, v_f, _ = basis_from_axis((0.0, 0.0, -1.0))
-    circ_32: List[Tuple[float, Vec3]] = []
-    for i in range(32):
-        ang_l = math.pi * 2.0 * i / 32.0
-        px = (u_f[0] * math.cos(ang_l) + v_f[0] * math.sin(ang_l)) * crown_r
-        py = (u_f[1] * math.cos(ang_l) + v_f[1] * math.sin(ang_l)) * crown_r
-        circ_32.append((math.atan2(py, px) % (math.pi * 2.0), (px, py, -0.1720)))
-    circ_32.sort(key=lambda item: item[0])
-    circ_pts = [pt for _, pt in circ_32]
-
-    # Pair each octagonal vertex with its nearest circular vertex index, then bridge every arc cleanly
-    oct_angles = [math.atan2(p[1], p[0]) % (math.pi * 2.0) for p in outer_rim]
-    oct_sorted = sorted(zip(oct_angles, outer_rim), key=lambda item: item[0])
-    oct_pts = [pt for _, pt in oct_sorted]
-    anchor_ci: List[int] = []
-    for ang_o, _ in oct_sorted:
-        best_i = min(
-            range(32),
-            key=lambda ci: min(abs(circ_32[ci][0] - ang_o), math.pi * 2.0 - abs(circ_32[ci][0] - ang_o)),
+    # Small recessed fastener dimples on left & right flanks forward of circular pockets (z = -0.088)
+    for sx in (-1.0, 1.0):
+        body.add_lathe(
+            "soot",
+            [(0.0, 0.0019), (0.0012, 0.0015), (0.0012, 0.0001)],
+            origin=(sx * 0.0244, 0.0, -0.088),
+            axis=(sx, 0.0, 0.0),
+            segments=12,
         )
-        anchor_ci.append(best_i)
+    nodes.append(body)
 
-    def add_front_tri_nz(a: Vec3, b: Vec3, c: Vec3) -> None:
-        if v3_cross(v3_sub(b, a), v3_sub(c, a))[2] > 0.0:
-            buf_f.add_flat_tri(a, c, b, uv_scale=14.0)
-        else:
-            buf_f.add_flat_tri(a, b, c, uv_scale=14.0)
+    # --- Node 3: Signature Circular Side Baffle Pockets with 3-Vane Rotor Hub (z = -0.048) ---
+    pockets = MeshNodeBuilder("SideBafflePockets")
+    for sx in (-1.0, 1.0):
+        pocket_origin = (sx * 0.0212, 0.0, -0.048)
+        pocket_axis = (sx, 0.0, 0.0)
+        # Flared circular outer bezel dish emerging smoothly from the shoulder (Ø 0.029 m)
+        pockets.add_lathe(
+            "gunmetal_body",
+            [
+                (-0.0028, 0.0156),
+                (0.0020, 0.0150),
+                (0.0044, 0.0142),
+                (0.0048, 0.0128),
+                (0.0032, 0.0124),
+            ],
+            origin=pocket_origin,
+            axis=pocket_axis,
+            segments=32,
+            cap_start=False,
+            cap_end=False,
+        )
+        # Deep dark satin-black recessed circular cavity (Ø 0.025 m)
+        pockets.add_lathe(
+            "soot",
+            [
+                (0.0032, 0.0124),
+                (-0.0028, 0.0124),
+                (-0.0028, 0.0001),
+            ],
+            origin=pocket_origin,
+            axis=pocket_axis,
+            segments=32,
+            cap_start=False,
+            cap_end=False,
+        )
+        # Smooth domed central hub (Ø 0.010 m)
+        pockets.add_lathe(
+            "charcoal_cap",
+            [
+                (-0.0022, 0.0052),
+                (0.0008, 0.0050),
+                (0.0028, 0.0042),
+                (0.0040, 0.0024),
+                (0.0044, 0.0001),
+            ],
+            origin=pocket_origin,
+            axis=pocket_axis,
+            segments=24,
+            cap_start=False,
+            cap_end=False,
+        )
+        # 3 sculpted radial rotor-like baffle vanes spaced 120 deg apart inside the circular dish
+        for vk in range(3):
+            ang = math.radians(vk * 120.0 + 18.0)
+            cy = math.sin(ang)
+            cz = math.cos(ang)
+            # Swept slight twist gives authentic turbine/baffle look from 3/4 view
+            def vane_xform(p: Vec3, a: float = ang, s_dir: float = sx, orig: Vec3 = pocket_origin) -> Vec3:
+                rp = rot_x(p, a)
+                return (orig[0] + rp[0] * s_dir, orig[1] + rp[1], orig[2] + rp[2])
 
-    for k in range(8):
-        kn = (k + 1) % 8
-        ci0 = anchor_ci[k]
-        ci1 = anchor_ci[kn]
-        o0 = oct_pts[k]
-        o1 = oct_pts[kn]
-        # Walk CCW circular vertices from ci0 to ci1
-        steps = (ci1 - ci0) % 32
-        if steps == 0:
-            steps = 4
-        # Bridge edge o0 -> o1 across circular arc circ_pts[ci0..ci1]
-        mid_step = steps // 2
-        for s in range(steps):
-            c_a = circ_pts[(ci0 + s) % 32]
-            c_b = circ_pts[(ci0 + s + 1) % 32]
-            if s < mid_step:
-                add_front_tri_nz(o0, c_b, c_a)
-            elif s == mid_step:
-                add_front_tri_nz(o0, o1, c_a)
-                add_front_tri_nz(o1, c_b, c_a)
-            else:
-                add_front_tri_nz(o1, c_b, c_a)
+            pockets.add_chamfered_box(
+                "charcoal_cap",
+                (0.0010, 0.0, 0.0076),
+                (0.0048, 0.0048, 0.0102),
+                bevel=0.0008,
+                transform=vane_xform,
+            )
+    nodes.append(pockets)
 
-    # Inner recessed flow-through crown bezel (brushed raw steel) + deep central Ø 0.011 m bore!
-    # Using axis = (0, 0, -1), positive a = -z so decreasing a faces inward and decreasing r faces -Z (forward)!
-    front.add_lathe(
-        "raw_steel",
+    # --- Node 4: Slotted Rounded-Nose Satin-Charcoal Muzzle Cap (z: -0.125 .. -0.172) ---
+    cap = MeshNodeBuilder("SlottedMuzzleCap")
+    # Dark recessed inner core under the 10 longitudinal vents so slots look deep and open!
+    cap.add_lathe(
+        "soot",
         [
-            (0.1720, crown_r),
-            (0.1696, crown_r - 0.0012),
-            (0.1696, 0.0072),
-            (0.1712, 0.0066),
-            (0.1712, 0.0057),
-            (0.1698, 0.0055),
+            (0.1255, 0.0200),
+            (0.1320, 0.0200),
+            (0.1340, 0.0176),
+            (0.1580, 0.0172),
+            (0.1660, 0.0142),
+            (0.1708, 0.0108),
+            (0.1708, 0.0062),
+        ],
+        origin=(0.0, 0.0, 0.0),
+        axis=(0.0, 0.0, -1.0),
+        segments=36,
+        cap_start=False,
+        cap_end=False,
+    )
+    # Rear solid collar flange of the front cap (z: -0.1255 .. -0.1335)
+    cap.add_lathe(
+        "charcoal_cap",
+        [
+            (0.1255, 0.0202),
+            (0.1268, 0.0216),
+            (0.1335, 0.0216),
+            (0.1345, 0.0196),
+        ],
+        origin=(0.0, 0.0, 0.0),
+        axis=(0.0, 0.0, -1.0),
+        segments=36,
+        cap_start=False,
+        cap_end=False,
+    )
+    # Rounded front muzzle crown lip + deep chamfered Ø 0.012 m central bore
+    cap.add_lathe(
+        "charcoal_cap",
+        [
+            (0.1668, 0.0148),
+            (0.1695, 0.0132),
+            (0.1720, 0.0112),
+            (0.1720, 0.0074),
+            (0.1704, 0.0060),
         ],
         origin=(0.0, 0.0, 0.0),
         axis=(0.0, 0.0, -1.0),
@@ -2796,55 +2767,46 @@ def build_quartermaster_suppressor() -> Dict[str, object]:
         cap_start=False,
         cap_end=False,
     )
-    # Deep carbon-soot central bore (Ø 0.011 m, R = 0.0055 m, 38 mm deep!)
-    front.add_lathe(
+    # Deep carbon-soot central bore (Ø 0.012 m, R = 0.0060 m, 35 mm deep)
+    cap.add_lathe(
         "soot",
         [
-            (0.1698, 0.0055),
-            (0.1320, 0.0055),
-            (0.1320, 0.0001),
+            (0.1704, 0.0060),
+            (0.1354, 0.0060),
+            (0.1354, 0.0001),
         ],
         origin=(0.0, 0.0, 0.0),
         axis=(0.0, 0.0, -1.0),
         segments=24,
     )
-    # 8 radial forward flow-through exhaust vents ringing the bore at R = 0.0122 m
-    for k in range(8):
-        ang = math.pi * 2.0 * k / 8.0 + math.pi / 8.0
-        vx = math.cos(ang) * 0.0122
-        vy = math.sin(ang) * 0.0122
-        # Raised chamfered steel vent nozzle collar + deep dark carbon-soot vent cavity
-        front.add_lathe(
-            "raw_steel",
-            [
-                (0.1695, 0.0029),
-                (0.1714, 0.0026),
-                (0.1714, 0.0021),
-                (0.1698, 0.0020),
-            ],
-            origin=(vx, vy, 0.0),
-            axis=(0.0, 0.0, -1.0),
-            segments=12,
-        )
-        front.add_lathe(
-            "soot",
-            [
-                (0.1698, 0.0020),
-                (0.1610, 0.0019),
-                (0.1610, 0.0001),
-            ],
-            origin=(vx, vy, 0.0),
-            axis=(0.0, 0.0, -1.0),
-            segments=12,
-        )
-
-    # 4 perimeter spanner-wrench notches around the tapered endcap rim
-    for k in range(4):
-        ang = math.pi * 0.5 * k
-        wx = math.cos(ang) * 0.0196
-        wy = math.sin(ang) * 0.0202
-        front.add_chamfered_box("soot", (wx, wy, -0.1710), (0.0030, 0.0030, 0.0024), bevel=0.0004)
-    nodes.append(front)
+    # 10 raised sculpted longitudinal fluted ribs ringing the muzzle cap (forming 10 deep pill-shaped vents!)
+    n_ribs = 10
+    rib_profile = [
+        # (a, r_in, r_out, half_arc_width)
+        (0.1325, 0.0170, 0.0216, 0.0033),
+        (0.1400, 0.0168, 0.0218, 0.0032),
+        (0.1510, 0.0165, 0.0212, 0.0030),
+        (0.1605, 0.0148, 0.0188, 0.0026),
+        (0.1670, 0.0120, 0.0154, 0.0022),
+        (0.1700, 0.0102, 0.0128, 0.0018),
+    ]
+    for rk in range(n_ribs):
+        ang = math.pi * 2.0 * rk / n_ribs
+        ca, sa = math.cos(ang), math.sin(ang)
+        rx_dir = (ca, sa, 0.0)
+        tx_dir = (-sa, ca, 0.0)
+        stations: List[List[Vec3]] = []
+        for a, r_in, r_out, hw in rib_profile:
+            z = -a
+            hw_top = hw * 0.72
+            stations.append([
+                (rx_dir[0] * r_in + tx_dir[0] * hw, rx_dir[1] * r_in + tx_dir[1] * hw, z),
+                (rx_dir[0] * r_in - tx_dir[0] * hw, rx_dir[1] * r_in - tx_dir[1] * hw, z),
+                (rx_dir[0] * r_out - tx_dir[0] * hw_top, rx_dir[1] * r_out - tx_dir[1] * hw_top, z),
+                (rx_dir[0] * r_out + tx_dir[0] * hw_top, rx_dir[1] * r_out + tx_dir[1] * hw_top, z),
+            ])
+        cap.add_loft("charcoal_cap", stations, closed=True, cap_start=True, cap_end=True, uv_scale=14.0)
+    nodes.append(cap)
 
     out_path = ROOT_DIR / "Attachments" / "quartermaster_suppressor" / "quartermaster_suppressor.glb"
     stats = write_glb(out_path, "QuartermasterSuppressor", nodes, materials)

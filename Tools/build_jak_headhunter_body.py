@@ -206,13 +206,12 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
     """
     textures: Dict[str, Tuple[bytes, bytes, bytes]] = {}
 
-    # 1. Fiber-reinforced charcoal polymer (receiver, lower, inner core)
-    # Fine bead-blasted polymer micro-grain (avoid coarse low-freq normal mottling under specular light)
+    # 1. Fiber-reinforced charcoal polymer (minor trim / dark internal core)
     w = h = 128
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
     hf = [0.0] * (w * h)
-    base_rgb = (27, 30, 35)  # #1B1E23
+    base_rgb = (27, 30, 35)
     for y in range(h):
         row = y * w
         for x in range(w):
@@ -233,62 +232,98 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
     textures["polymer_charcoal"] = (
         encode_png_rgb(w, h, bytes(bc)),
         encode_png_rgb(w, h, bytes(mr)),
-        heightfield_to_normal_png(w, h, hf, 0.13),
+        heightfield_to_normal_png(w, h, hf, 0.14),
     )
 
-    # 2. Signature JAK industrial slate-grey SLS composite shroud
-    # Crisp matte SLS composite with fine micro-grain & subtle additive layer texture
-    w = h = 128
+    # 2. Signature MW3 JAK Matte Off-White 3D-Printed Polymer (handguard & lower receiver)
+    # Visible fine horizontal FDM/SLS layer lines + slight per-layer extrusion jitter + light-grey mottling
+    w = h = 256
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
     hf = [0.0] * (w * h)
-    base_rgb = (80, 86, 95)  # #50565F industrial slate-grey
+    layers = 84.0
     for y in range(h):
         row = y * w
-        # Subtle SLS additive-manufacturing horizontal micro-layer striations
-        sls_line = 0.5 + 0.5 * math.sin(y * math.pi * 0.5)
+        vf = y / float(h)
+        li = int(vf * layers)
+        l_jit = (_hash2(li, 13, 601) - 0.5) * 0.24
+        l_tone = (_hash2(li, 29, 613) - 0.5) * 9.0
+        bead = math.pow(max(0.0, math.sin(((vf * layers) % 1.0) * math.pi)), 0.55)
         for x in range(w):
-            n_med = _value_noise_tile(x, y, w, h, 24, 32, 41)
-            n_fine = _value_noise_tile(x, y, w, h, 64, 64, 47)
-            grain = _hash2(x, y, 53)
-            v = 0.22 * n_med + 0.35 * n_fine + 0.33 * grain + 0.10 * sls_line
+            mottle = _value_noise_tile(x, y, w, h, 10, 10, 619)
+            n_med = _value_noise_tile(x, y, w, h, 32, 32, 631)
+            grain = _hash2(x, y, 641)
+            wob = (_value_noise_tile(x, y, w, h, 16, 48, 647) - 0.5) * 0.14
+            v = clamp(0.56 * bead + 0.16 * mottle + 0.12 * n_med + 0.10 * grain + l_jit * 0.20 + wob, 0.0, 1.0)
             hf[row + x] = v
-            dv = (v - 0.5) * 7.0
+            dv = (bead - 0.55) * 16.0 + l_tone + (mottle - 0.5) * 18.0 + (grain - 0.5) * 6.0
             p = (row + x) * 3
-            bc[p] = int(clamp(base_rgb[0] + dv, 45, 255))
-            bc[p + 1] = int(clamp(base_rgb[1] + dv, 48, 255))
-            bc[p + 2] = int(clamp(base_rgb[2] + dv, 52, 255))
-            rough = clamp(0.62 + (0.5 - v) * 0.08, 0.50, 0.74)
+            bc[p] = int(clamp(221.0 + dv, 170, 245))
+            bc[p + 1] = int(clamp(225.0 + dv, 174, 248))
+            bc[p + 2] = int(clamp(230.0 + dv * 1.02, 178, 252))
+            rough = clamp(0.67 + (0.5 - bead) * 0.09 + (0.5 - mottle) * 0.06, 0.60, 0.74)
             mr[p] = 255
             mr[p + 1] = int(rough * 255.0)
-            mr[p + 2] = int(0.14 * 255.0)
-    textures["jak_slate"] = (
+            mr[p + 2] = int(0.03 * 255.0)
+    textures["jak_3dprint_white"] = (
         encode_png_rgb(w, h, bytes(bc)),
         encode_png_rgb(w, h, bytes(mr)),
-        heightfield_to_normal_png(w, h, hf, 0.18),
+        heightfield_to_normal_png(w, h, hf, 0.72),
     )
 
-    # 3. JAK Handguard Cheek Accent Panel (512x256 with crisp orange-red stripe + stencil bars)
-    w, h = 512, 256
+    # 3. Matte Black Rough-Sintered / Subtle 2x2 Twill Carbon-Fiber Polymer (upper receiver shroud)
+    w = h = 256
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
-    hf = [0.5] * (w * h)
+    hf = [0.0] * (w * h)
+    layers_b = 72.0
+    for y in range(h):
+        row = y * w
+        vf = y / float(h)
+        li = int(vf * layers_b)
+        l_tone = (_hash2(li, 17, 701) - 0.5) * 4.0
+        bead = math.pow(max(0.0, math.sin(((vf * layers_b) % 1.0) * math.pi)), 0.70)
+        fv = vf * 24.0
+        iv = int(fv)
+        lv = fv - iv
+        for x in range(w):
+            fu = (x / float(w)) * 24.0
+            iu = int(fu)
+            lu = fu - iu
+            twill = ((iu + iv) % 4) < 2
+            cf_arch = math.sin((lv if twill else lu) * math.pi)
+            cf_mod = (0.04 + 0.06 * cf_arch) if twill else (-0.03 + 0.03 * cf_arch)
+            peb1 = _value_noise_tile(x, y, w, h, 56, 56, 709)
+            peb2 = _value_noise_tile(x, y, w, h, 112, 112, 719)
+            speck = _hash2(x, y, 727)
+            v = clamp(0.18 * bead + 0.28 * peb1 + 0.22 * peb2 + 0.16 * speck + 0.16 * cf_arch, 0.0, 1.0)
+            hf[row + x] = v
+            dv = (v - 0.5) * 16.0 + l_tone + cf_mod * 140.0
+            p = (row + x) * 3
+            bc[p] = int(clamp(24.0 + dv, 12, 64))
+            bc[p + 1] = int(clamp(26.0 + dv, 13, 66))
+            bc[p + 2] = int(clamp(30.0 + dv * 1.05, 15, 72))
+            rough = clamp(0.72 + (0.5 - v) * 0.14 - (0.08 if twill else 0.0), 0.54, 0.84)
+            mr[p] = 255
+            mr[p + 1] = int(rough * 255.0)
+            mr[p + 2] = int(0.09 * 255.0)
+    textures["jak_3dprint_black_cf"] = (
+        encode_png_rgb(w, h, bytes(bc)),
+        encode_png_rgb(w, h, bytes(mr)),
+        heightfield_to_normal_png(w, h, hf, 1.15),
+    )
+
     # 5x7 pixel bitmap font for crisp "JAK" stencil marking
     font_5x7 = {
         "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
         "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
         "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
-        "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
-        "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
     }
 
-    def sample_stencil(u: float, v: float) -> bool:
-        # Place "JAK-9" neatly on right-center of cheek plate
-        u0, u1 = 0.38, 0.84
-        v0, v1 = 0.28, 0.72
+    def sample_jak_text(u: float, v: float, u0: float, u1: float, v0: float, v1: float) -> bool:
         if not (u0 <= u <= u1 and v0 <= v <= v1):
             return False
-        text = "JAK-9"
+        text = "JAK"
         lu = (u - u0) / (u1 - u0) * (len(text) * 6 - 1)
         lv = (v - v0) / (v1 - v0) * 7.0
         ci = int(lu) // 6
@@ -298,75 +333,123 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
             return False
         return font_5x7[text[ci]][cy][cx] == "1"
 
+    # 4. Upper Receiver Matte Black Rough-Sintered + Carbon-Fiber Panel with CRISP WHITE "JAK" Stencil + Speed Bar
+    w, h = 512, 256
+    bc = bytearray(w * h * 3)
+    mr = bytearray(w * h * 3)
+    hf = [0.5] * (w * h)
     for y in range(h):
         row = y * w
         vf = y / float(h - 1)
-        sls_line = 0.5 + 0.5 * math.sin(y * math.pi * 0.5)
+        li = int(vf * 64.0)
+        l_tone = (_hash2(li, 17, 701) - 0.5) * 4.0
+        bead = math.pow(max(0.0, math.sin(((vf * 64.0) % 1.0) * math.pi)), 0.70)
+        fv = vf * 24.0
+        iv = int(fv)
+        lv = fv - iv
         for x in range(w):
             uf = x / float(w - 1)
-            n1 = _value_noise_tile(x, y, w, h, 32, 32, 61)
-            grain = _hash2(x, y, 67)
-            base_v = 0.35 * n1 + 0.50 * grain + 0.15 * sls_line
-            dv = (base_v - 0.5) * 6.0
+            fu = uf * 48.0
+            iu = int(fu)
+            lu = fu - iu
+            twill = ((iu + iv) % 4) < 2
+            cf_arch = math.sin((lv if twill else lu) * math.pi)
+            cf_mod = (0.04 + 0.06 * cf_arch) if twill else (-0.03 + 0.03 * cf_arch)
+            peb = _value_noise_tile(x, y, w, h, 72, 36, 709)
+            speck = _hash2(x, y, 727)
+            v = clamp(0.18 * bead + 0.36 * peb + 0.28 * speck + 0.18 * cf_arch, 0.0, 1.0)
+            dv = (v - 0.5) * 15.0 + l_tone + cf_mod * 140.0
+            r = 24.0 + dv
+            g = 26.0 + dv
+            b = 30.0 + dv
+            rough = clamp(0.72 + (0.5 - v) * 0.14 - (0.08 if twill else 0.0), 0.54, 0.84)
+            metal = 0.09
+            h_val = v
 
-            # Slate grey base
-            r = 80.0 + dv
-            g = 86.0 + dv
-            b = 95.0 + dv
-            rough = 0.62 + (0.5 - base_v) * 0.06
-            metal = 0.14
-            h_val = 0.52 + (base_v - 0.5) * 0.035
+            # Crisp white blocky "JAK" stencil on left-center + angled white speed-block bar on right
+            in_jak = sample_jak_text(uf, vf, 0.10, 0.48, 0.18, 0.68)
+            # Forward-slanted solid white JAK speed bar right beside the text
+            diag = uf + (vf - 0.43) * 0.18
+            in_speed_bar = (0.50 <= diag <= 0.88) and (0.24 <= vf <= 0.66)
+            # Clean notch cut inside speed bar
+            if in_speed_bar and (0.76 <= vf <= 0.82 or (0.64 <= diag <= 0.74 and 0.48 <= vf <= 0.58)):
+                in_speed_bar = False
+            # Crisp thin white sub-bar below
+            in_sub_bar = (0.10 <= uf <= 0.88) and (0.74 <= vf <= 0.81)
+            if in_sub_bar and (int(uf * 42) % 3 == 0):
+                in_sub_bar = False
 
-            # Outer recessed bevel border
-            if uf < 0.04 or uf > 0.96 or vf < 0.08 or vf > 0.92:
-                r, g, b = 30.0 + dv * 0.5, 34.0 + dv * 0.5, 40.0 + dv * 0.5
-                rough = 0.68
-                h_val = 0.25
-
-            # Signature forward-slanted JAK matte tactical orange-red stripe (#C84B24)
-            diag = uf + (vf - 0.5) * 0.28
-            in_main_stripe = (0.14 <= diag <= 0.25) and (0.12 <= vf <= 0.88)
-            in_thin_stripe = (0.28 <= diag <= 0.315) and (0.12 <= vf <= 0.88)
-            if in_main_stripe or in_thin_stripe:
-                r = 200.0 + dv * 0.6
-                g = 75.0 + dv * 0.4
-                b = 36.0 + dv * 0.3
-                rough = 0.48
-                metal = 0.08
-                h_val = 0.56 + (base_v - 0.5) * 0.08
-
-            # Crisp dark charcoal stencil lettering "JAK-9" + precision bar below
-            if sample_stencil(uf, vf):
-                r, g, b = 26.0, 29.0, 34.0
-                rough = 0.55
-                h_val = 0.46
-            elif 0.38 <= uf <= 0.84 and 0.78 <= vf <= 0.83:
-                # Subtle micro technical bar
-                r, g, b = 36.0, 40.0, 46.0
-                h_val = 0.44
+            if in_jak or in_speed_bar or in_sub_bar:
+                r = 232.0 + (speck - 0.5) * 8.0
+                g = 234.0 + (speck - 0.5) * 8.0
+                b = 238.0 + (speck - 0.5) * 8.0
+                rough = 0.56
+                metal = 0.02
+                h_val = clamp(v + 0.12, 0.0, 1.0)
 
             hf[row + x] = h_val
             p = (row + x) * 3
-            bc[p] = int(clamp(r, 0, 255))
-            bc[p + 1] = int(clamp(g, 0, 255))
-            bc[p + 2] = int(clamp(b, 0, 255))
+            bc[p] = int(clamp(r, 12, 250))
+            bc[p + 1] = int(clamp(g, 13, 250))
+            bc[p + 2] = int(clamp(b, 15, 252))
             mr[p] = 255
             mr[p + 1] = int(clamp(rough * 255.0, 0, 255))
             mr[p + 2] = int(clamp(metal * 255.0, 0, 255))
-
-    textures["jak_accent"] = (
+    textures["jak_upper_stencil"] = (
         encode_png_rgb(w, h, bytes(bc)),
         encode_png_rgb(w, h, bytes(mr)),
-        heightfield_to_normal_png(w, h, hf, 0.50),
+        heightfield_to_normal_png(w, h, hf, 1.05),
     )
 
-    # 4. Parkerized / Anodized Dark Gunmetal Steel (barrel, rails, bolt, hardware)
-    # Clean bead-blasted parkerized finish with fine brushed micro-grain (no blotchy specular bumps)
+    # 5. Forward Handguard Off-White 3D-Print Panel with Subtle Light-Grey "JAK" Stencil
+    w, h = 256, 128
+    bc = bytearray(w * h * 3)
+    mr = bytearray(w * h * 3)
+    hf = [0.5] * (w * h)
+    for y in range(h):
+        row = y * w
+        vf = y / float(h - 1)
+        li = int(vf * 42.0)
+        l_tone = (_hash2(li, 29, 613) - 0.5) * 8.0
+        bead = math.pow(max(0.0, math.sin(((vf * 42.0) % 1.0) * math.pi)), 0.55)
+        for x in range(w):
+            uf = x / float(w - 1)
+            mottle = _value_noise_tile(x, y, w, h, 8, 4, 619)
+            grain = _hash2(x, y, 641)
+            dv = (bead - 0.55) * 14.0 + l_tone + (mottle - 0.5) * 14.0 + (grain - 0.5) * 5.0
+            r = 221.0 + dv
+            g = 225.0 + dv
+            b = 230.0 + dv
+            rough = clamp(0.67 + (0.5 - bead) * 0.08, 0.60, 0.74)
+            metal = 0.03
+            h_val = clamp(0.56 * bead + 0.24 * mottle + 0.20 * grain, 0.0, 1.0)
+
+            in_hg_jak = sample_jak_text(uf, vf, 0.14, 0.66, 0.24, 0.76)
+            in_hg_bar = (0.70 <= uf <= 0.88) and (0.34 <= vf <= 0.66)
+            if in_hg_jak or in_hg_bar:
+                r, g, b = 136.0 + dv * 0.4, 141.0 + dv * 0.4, 148.0 + dv * 0.4
+                rough = 0.64
+
+            hf[row + x] = h_val
+            p = (row + x) * 3
+            bc[p] = int(clamp(r, 110, 248))
+            bc[p + 1] = int(clamp(g, 112, 248))
+            bc[p + 2] = int(clamp(b, 118, 252))
+            mr[p] = 255
+            mr[p + 1] = int(clamp(rough * 255.0, 0, 255))
+            mr[p + 2] = int(clamp(metal * 255.0, 0, 255))
+    textures["jak_handguard_stencil"] = (
+        encode_png_rgb(w, h, bytes(bc)),
+        encode_png_rgb(w, h, bytes(mr)),
+        heightfield_to_normal_png(w, h, hf, 0.68),
+    )
+
+    # 6. Parkerized / Anodized Dark Gunmetal Steel (barrel, rails, bolt, hardware)
     w = h = 128
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
     hf = [0.0] * (w * h)
-    base_rgb = (44, 49, 57)  # #2C3139
+    base_rgb = (42, 46, 54)
     for y in range(h):
         row = y * w
         for x in range(w):
@@ -377,9 +460,9 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
             hf[row + x] = v
             dv = (v - 0.5) * 8.0
             p = (row + x) * 3
-            bc[p] = int(clamp(base_rgb[0] + dv, 24, 255))
-            bc[p + 1] = int(clamp(base_rgb[1] + dv, 28, 255))
-            bc[p + 2] = int(clamp(base_rgb[2] + dv * 1.05, 32, 255))
+            bc[p] = int(clamp(base_rgb[0] + dv, 22, 255))
+            bc[p + 1] = int(clamp(base_rgb[1] + dv, 25, 255))
+            bc[p + 2] = int(clamp(base_rgb[2] + dv * 1.05, 29, 255))
             rough = clamp(0.36 + (0.5 - v) * 0.08, 0.28, 0.46)
             mr[p] = 255
             mr[p + 1] = int(rough * 255.0)
@@ -390,22 +473,20 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
         heightfield_to_normal_png(w, h, hf, 0.15),
     )
 
-    # 5. Stippled Tactical Grip & Rubberized Buttpad (crisp diamond checkering relief)
+    # 7. Stippled Tactical Grip & Rubberized Buttpad (crisp diamond checkering relief)
     w = h = 128
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
     hf = [0.0] * (w * h)
-    cells = 16  # 16x16 diamond pyramids per tile
+    cells = 16
     for y in range(h):
         row = y * w
         fy = (y / float(h)) * cells
         for x in range(w):
             fx = (x / float(w)) * cells
-            # Rotate 45 deg for tactical diamond checkering
             du = (fx + fy) % 1.0
             dv_c = (fx - fy) % 1.0
             pyr = min(du, 1.0 - du, dv_c, 1.0 - dv_c) * 2.0
-            # Subtle operator hand-stipple irregularity
             jit = _hash2(x, y, 97) * 0.16
             h_val = clamp(pyr * 0.85 + jit, 0.0, 1.0)
             hf[row + x] = h_val
@@ -424,12 +505,12 @@ def build_pbr_textures() -> Dict[str, Tuple[bytes, bytes, bytes]]:
         heightfield_to_normal_png(w, h, hf, 2.2),
     )
 
-    # 6. Smoked Dark Translucent-Style Magazine Polymer
+    # 8. Smoked Dark Translucent-Style Magazine Polymer
     w = h = 128
     bc = bytearray(w * h * 3)
     mr = bytearray(w * h * 3)
     hf = [0.0] * (w * h)
-    base_rgb = (35, 39, 46)  # #23272E
+    base_rgb = (33, 37, 43)
     for y in range(h):
         row = y * w
         for x in range(w):
@@ -1024,28 +1105,27 @@ def _scorpion_upper_profile(w_half: float = 0.0220, y_bot: float = -0.020, y_top
 
 def build_upper_receiver() -> PartBuilder:
     """
-    1. Scorpion EVO 3 faceted polymer upper receiver (z: +0.125 .. -0.085)
+    1. Boxy flat-sided matte black rough-sintered 3D-printed upper receiver shroud (z: +0.125 .. -0.085)
+       - 3 crisp horizontal vent/serration grooves at front-top corner on both flanks
+       - Dedicated UV-mapped white "JAK" stencil panels on both flanks (prime 1st-person left side)
        - Real recessed right-side ejection port exposing dark gunmetal steel bolt carrier
-       - Molded shell deflector & horizontal stiffening ribs
-       - Takedown pins & assembly cross-bolts
-       - Recessed left-side charging handle slot + folding charging handle at (x=-0.026, z=-0.115)
+       - Takedown pins & left-side folding charging handle at (x=-0.026, z=-0.115)
     """
     pb = PartBuilder("UpperReceiver")
     prof = _scorpion_upper_profile(w_half=0.0220, y_bot=-0.020, y_top=0.0295)
 
     # Rear solid upper block (behind ejection port: z = +0.125 .. +0.015)
     pb.add_extruded_xy(
-        "polymer_charcoal",
+        "jak_3dprint_black_cf",
         prof,
         z_start=0.125,
         z_end=0.015,
-        chamfer_start=0.003,
-        inset_start=0.0022,
+        chamfer_start=0.0025,
+        inset_start=0.0018,
+        uv_scale=10.0,
     )
 
-    # Ejection port span (z = +0.015 .. -0.035):
-    # Left half stays full faceted Scorpion profile; right half is cut open between y=-0.002 and y=+0.016
-    # to create a genuine recessed ejection port chamber!
+    # Ejection port span (z = +0.015 .. -0.035)
     left_shell = [
         (-0.0172, -0.020),
         (0.0110, -0.020),
@@ -1054,18 +1134,16 @@ def build_upper_receiver() -> PartBuilder:
         (-0.0220, 0.0155),
         (-0.0220, -0.005),
     ]
-    pb.add_extruded_xy("polymer_charcoal", left_shell, z_start=0.015, z_end=-0.035)
+    pb.add_extruded_xy("jak_3dprint_black_cf", left_shell, z_start=0.015, z_end=-0.035, uv_scale=10.0)
 
-    # Right upper bridge above ejection port (y: +0.0165 .. +0.0295)
     right_top_lip = [
         (0.0105, 0.0165),
         (0.0212, 0.0165),
         (0.0122, 0.0295),
         (0.0105, 0.0295),
     ]
-    pb.add_extruded_xy("polymer_charcoal", right_top_lip, z_start=0.015, z_end=-0.035)
+    pb.add_extruded_xy("jak_3dprint_black_cf", right_top_lip, z_start=0.015, z_end=-0.035, uv_scale=10.0)
 
-    # Right lower sill below ejection port (y: -0.020 .. -0.003)
     right_bot_lip = [
         (0.0105, -0.020),
         (0.0172, -0.020),
@@ -1073,16 +1151,13 @@ def build_upper_receiver() -> PartBuilder:
         (0.0220, -0.003),
         (0.0105, -0.003),
     ]
-    pb.add_extruded_xy("polymer_charcoal", right_bot_lip, z_start=0.015, z_end=-0.035)
+    pb.add_extruded_xy("jak_3dprint_black_cf", right_bot_lip, z_start=0.015, z_end=-0.035, uv_scale=10.0)
 
-    # Chamfered ejection port bevel frames (front & rear walls)
-    pb.add_chamfered_box("polymer_charcoal", 0.013, 0.0222, -0.0035, 0.0170, 0.017, 0.0135, bevel=0.001)
-    pb.add_chamfered_box("polymer_charcoal", 0.013, 0.0222, -0.0035, 0.0170, -0.0335, -0.037, bevel=0.001)
+    pb.add_chamfered_box("jak_3dprint_black_cf", 0.013, 0.0222, -0.0035, 0.0170, 0.017, 0.0135, bevel=0.001, uv_scale=10.0)
+    pb.add_chamfered_box("jak_3dprint_black_cf", 0.013, 0.0222, -0.0035, 0.0170, -0.0335, -0.037, bevel=0.001, uv_scale=10.0)
 
     # Forward upper receiver section (z = -0.035 .. -0.085)
-    # Note: on left side (x = -0.022), carve recessed charging handle channel at z = -0.068 .. -0.085
-    pb.add_extruded_xy("polymer_charcoal", prof, z_start=-0.035, z_end=-0.068)
-    # Forward-most receiver nose with recessed left charging-handle slot (y: +0.0085 .. +0.0160)
+    pb.add_extruded_xy("jak_3dprint_black_cf", prof, z_start=-0.035, z_end=-0.068, uv_scale=10.0)
     fwd_right_and_core = [
         (-0.0155, -0.020),
         (0.0172, -0.020),
@@ -1092,87 +1167,104 @@ def build_upper_receiver() -> PartBuilder:
         (-0.0122, 0.0295),
         (-0.0155, 0.0245),
     ]
-    pb.add_extruded_xy("polymer_charcoal", fwd_right_and_core, z_start=-0.068, z_end=-0.085)
-    # Left lip below charging channel
+    pb.add_extruded_xy("jak_3dprint_black_cf", fwd_right_and_core, z_start=-0.068, z_end=-0.085, uv_scale=10.0)
     pb.add_extruded_xy(
-        "polymer_charcoal",
+        "jak_3dprint_black_cf",
         [(-0.0172, -0.020), (-0.0150, -0.020), (-0.0150, 0.0085), (-0.0220, 0.0085), (-0.0220, -0.005)],
         z_start=-0.068,
         z_end=-0.085,
+        uv_scale=10.0,
     )
-    # Left brow above charging channel
     pb.add_extruded_xy(
-        "polymer_charcoal",
+        "jak_3dprint_black_cf",
         [(-0.0216, 0.0162), (-0.0150, 0.0162), (-0.0150, 0.0252), (-0.0122, 0.0295)],
         z_start=-0.068,
         z_end=-0.085,
+        uv_scale=10.0,
     )
 
-    # Recessed dark gunmetal steel BOLT CARRIER visible inside ejection port!
+    # Recessed dark gunmetal steel bolt carrier visible inside ejection port
     pb.add_chamfered_box("steel_gunmetal", 0.008, 0.0188, -0.004, 0.0162, 0.018, -0.038, bevel=0.0012)
-    # Extractor claw groove & machined lightening scallop on bolt face
     pb.add_chamfered_box("steel_gunmetal", 0.0178, 0.0198, 0.0035, 0.0095, 0.008, -0.026, bevel=0.0006)
     pb.add_chamfered_box("polymer_charcoal", 0.0184, 0.0194, 0.0052, 0.0078, -0.005, -0.018, bevel=0.0003)
 
-    # Molded angled brass / shell deflector directly behind ejection port (right flank)
+    # Molded angled brass deflector behind ejection port
     deflector_rings = [
         [(0.0215, -0.001, 0.029), (0.0230, -0.001, 0.029), (0.0230, 0.014, 0.029), (0.0215, 0.014, 0.029)],
         [(0.0215, -0.002, 0.020), (0.0272, 0.001, 0.020), (0.0272, 0.013, 0.020), (0.0215, 0.015, 0.020)],
         [(0.0215, -0.001, 0.015), (0.0235, 0.001, 0.015), (0.0235, 0.013, 0.015), (0.0215, 0.014, 0.015)],
     ]
-    pb.add_loft("polymer_charcoal", deflector_rings, cap_start=True, cap_end=True)
+    pb.add_loft("jak_3dprint_black_cf", deflector_rings, cap_start=True, cap_end=True, uv_scale=10.0)
 
-    # Scorpion EVO molded horizontal stiffening ribs on both flanks (rear & mid)
+    # 3 crisp horizontal vent/serration grooves at front-top corner on both flanks (z: -0.055 .. -0.080)
     for side in (-1.0, 1.0):
-        x_in = 0.0215 * side
-        x_out = 0.0234 * side
-        # Rear 3 horizontal ribs (z: +0.114 .. +0.032)
-        for ry in (-0.0025, 0.0045, 0.0115):
+        x_in = 0.0195 * side
+        x_out = 0.0226 * side
+        for gy in (0.0025, 0.0075, 0.0125):
             pb.add_chamfered_box(
                 "polymer_charcoal",
                 min(x_in, x_out),
                 max(x_in, x_out),
-                ry - 0.0018,
-                ry + 0.0018,
-                0.114,
-                0.034,
-                bevel=0.0006,
+                gy - 0.0011,
+                gy + 0.0011,
+                -0.055,
+                -0.080,
+                bevel=0.0003,
             )
-        # Forward flank structural cheek rib (left side uninterrupted, right side forward of ejection port)
-        z_rib_back = 0.024 if side < 0.0 else -0.040
-        pb.add_chamfered_box(
-            "polymer_charcoal",
-            min(x_in, x_out),
-            max(x_in, x_out),
-            -0.0035,
-            0.0055,
-            z_rib_back,
-            -0.078,
-            bevel=0.0008,
-        )
-        # Upper 45-deg chamfer decorative Scorpion step ribs (3 short bars)
-        for rz in (0.095, 0.072, 0.049):
-            p0 = (0.0185 * side, 0.0205, rz + 0.006)
-            p1 = (0.0185 * side, 0.0205, rz - 0.006)
-            pb.add_oriented_chamfered_beam("polymer_charcoal", p0, p1, 0.0024, 0.0022, bevel=0.0006)
 
-    # Receiver takedown pins & hex assembly screws (gunmetal steel)
+    # Dedicated UV-mapped white "JAK" stencil panels on both flanks (z: +0.028 .. +0.114, y: -0.004 .. +0.016)
+    b_st = pb.mat("jak_upper_stencil")
+    for side in (-1.0, 1.0):
+        x_plate = 0.0223 * side
+        y_lo, y_hi = -0.0040, 0.0158
+        z_f, z_b = 0.028, 0.114
+        if side < 0.0:
+            # Left flank (-X normal), reads left-to-right from z_f to z_b
+            b_st.add_quad(
+                (x_plate, y_lo, z_f),
+                (x_plate, y_lo, z_b),
+                (x_plate, y_hi, z_b),
+                (x_plate, y_hi, z_f),
+                n0=(-1.0, 0.0, 0.0),
+                n1=(-1.0, 0.0, 0.0),
+                n2=(-1.0, 0.0, 0.0),
+                n3=(-1.0, 0.0, 0.0),
+                uv0=(0.0, 1.0),
+                uv1=(1.0, 1.0),
+                uv2=(1.0, 0.0),
+                uv3=(0.0, 0.0),
+            )
+        else:
+            # Right flank (+X normal), reads left-to-right from z_b to z_f
+            b_st.add_quad(
+                (x_plate, y_lo, z_b),
+                (x_plate, y_lo, z_f),
+                (x_plate, y_hi, z_f),
+                (x_plate, y_hi, z_b),
+                n0=(1.0, 0.0, 0.0),
+                n1=(1.0, 0.0, 0.0),
+                n2=(1.0, 0.0, 0.0),
+                n3=(1.0, 0.0, 0.0),
+                uv0=(0.0, 1.0),
+                uv1=(1.0, 1.0),
+                uv2=(1.0, 0.0),
+                uv3=(0.0, 0.0),
+            )
+
+    # Receiver takedown pins & hex assembly screws
     for pz, py, pr in (
-        (-0.065, -0.014, 0.0036),  # Front pivot pin
-        (0.105, -0.012, 0.0034),   # Rear takedown pin
-        (0.088, 0.008, 0.0024),    # Upper receiver rear screw
-        (0.026, 0.008, 0.0024),    # Mid receiver screw
-        (-0.052, 0.008, 0.0024),   # Front receiver trunnion screw
+        (-0.065, -0.014, 0.0036),
+        (0.105, -0.012, 0.0034),
+        (0.088, 0.008, 0.0022),
+        (0.026, 0.008, 0.0022),
+        (-0.052, 0.008, 0.0022),
     ):
         pb.add_cylinder_axis("steel_gunmetal", (-0.0230, py, pz), (0.0230, py, pz), pr, pr, segments=14)
 
-    # Left-side non-reciprocating FOLDING CHARGING HANDLE at (x = -0.026, z = -0.115)
-    # Internal carrier rod sliding inside the handguard/receiver slot
+    # Left-side non-reciprocating folding charging handle at (x = -0.026, z = -0.115)
     pb.add_chamfered_box("steel_gunmetal", -0.0225, -0.0145, 0.0095, 0.0150, -0.078, -0.132, bevel=0.0008)
-    # Charging handle pivot boss & hinge pin
     pb.add_chamfered_box("steel_gunmetal", -0.0272, -0.0205, 0.0085, 0.0155, -0.110, -0.121, bevel=0.0010)
     pb.add_cylinder_axis("steel_gunmetal", (-0.0255, 0.0075, -0.1155), (-0.0255, 0.0165, -0.1155), 0.0018, 0.0018, segments=12)
-    # Swept ergonomic knurled handle paddle extending out to x = -0.032 (canting slightly down/back)
     pb.add_oriented_chamfered_beam(
         "steel_gunmetal",
         (-0.0250, 0.0120, -0.1155),
@@ -1181,16 +1273,13 @@ def build_upper_receiver() -> PartBuilder:
         half_h=0.0034,
         bevel=0.0010,
     )
-    # Grip serration grooves on charging handle paddle
     for t in (0.35, 0.60, 0.85):
         hx = lerp(-0.0255, -0.0320, t)
         hy = lerp(0.0118, 0.0102, t)
         hz = lerp(-0.1150, -0.1065, t)
         pb.add_chamfered_box("polymer_charcoal", hx - 0.0012, hx + 0.0012, hy - 0.0038, hy + 0.0038, hz + 0.0010, hz - 0.0010, bevel=0.0003)
 
-    # Rear receiver sling plate / endcap detail (strictly y <= 0.030)
     pb.add_chamfered_box("steel_gunmetal", -0.0155, 0.0155, -0.018, 0.026, 0.1265, 0.121, bevel=0.0015)
-
     return pb
 
 
@@ -1290,51 +1379,45 @@ def build_top_picatinny_rail() -> PartBuilder:
 
 def build_jak_handguard_shroud() -> PartBuilder:
     """
-    3. Signature JAK Headhunter Carbine Extended Handguard Shroud (z: -0.085 .. -0.365)
-       - Octagonal two-tone industrial slate-grey SLS composite shroud over dark charcoal core
-       - Real open angled upper-45 deg cooling slots revealing the steel barrel inside
-       - Real recessed side M-LOK slots on left & right flanks revealing the inner barrel
-       - Dedicated UV-mapped forward cheek panels with JAK orange-red accent stripe (#C84B24)
-       - Stepped front nose cap & bolted receiver-conversion clamp collar
+    3. MW3 JAK Headhunter Carbine Extended Matte Off-White 3D-Printed Handguard Shroud (z: -0.085 .. -0.365)
+       - Chalky matte off-white 3D-printed polymer with visible horizontal layer lines
+       - TWO parallel horizontal rows of real open elongated M-LOK slots (upper 6, lower 5)
+       - Bolted black 6-slot Picatinny side rail segment on rear-lower flank (z: -0.092 .. -0.165)
+       - Subtle grey "JAK" stencil panel near forward handguard tip
     """
     pb = PartBuilder("JAKHandguardShroud")
 
-    # 3A. Receiver-to-JAK Conversion Clamp Collar (z: -0.083 .. -0.098)
-    # Chunky industrial dark charcoal + slate clamp anchoring the aftermarket kit
+    # 3A. Receiver-to-JAK clamp collar (z: -0.083 .. -0.095) in dark charcoal
     collar_prof = [
         (-0.0178, -0.0205),
         (0.0178, -0.0205),
-        (0.0238, -0.0065),
-        (0.0238, 0.0155),
+        (0.0236, -0.0065),
+        (0.0236, 0.0155),
         (0.0132, 0.0298),
         (-0.0132, 0.0298),
-        (-0.0238, 0.0155),
-        (-0.0238, -0.0065),
+        (-0.0236, 0.0155),
+        (-0.0236, -0.0065),
     ]
-    pb.add_extruded_xy("polymer_charcoal", collar_prof, z_start=-0.083, z_end=-0.098, chamfer_start=0.0018, chamfer_end=0.0018, inset_start=0.0010, inset_end=0.0010)
-    # Clamp retention hex bolts on both sides
-    for bz_p in (-0.0875, -0.0940):
+    pb.add_extruded_xy("jak_3dprint_white", collar_prof, z_start=-0.083, z_end=-0.096, chamfer_start=0.0016, chamfer_end=0.0016, inset_start=0.0009, inset_end=0.0009, uv_scale=8.0)
+    for bz_p in (-0.0870, -0.0930):
         for by_p in (-0.0115, 0.0040):
-            pb.add_cylinder_axis("steel_gunmetal", (-0.0246, by_p, bz_p), (0.0246, by_p, bz_p), 0.0023, 0.0023, segments=12)
+            pb.add_cylinder_axis("steel_gunmetal", (-0.0244, by_p, bz_p), (0.0244, by_p, bz_p), 0.0021, 0.0021, segments=12)
 
-    # 3B. Longitudinal Structural Skeleton of the Hollow Octagonal Shroud (z: -0.098 .. -0.358)
-    # By building the shroud from real top/bottom/side/corner beams + diagonal ribs,
-    # the upper-45 deg cooling slots and side M-LOK slots are REAL 3D OPENINGS showing the barrel!
-    z_hg_back = -0.098
+    z_hg_back = -0.095
     z_hg_front = -0.358
 
-    # Top dark charcoal bridge under Picatinny rail (y: +0.0195 .. +0.0295)
+    # Top bridge under Picatinny rail
     top_bridge = [
         (-0.0142, 0.0200),
         (0.0142, 0.0200),
-        (0.0155, 0.0235),
+        (0.0158, 0.0235),
         (0.0124, 0.0295),
         (-0.0124, 0.0295),
-        (-0.0155, 0.0235),
+        (-0.0158, 0.0235),
     ]
-    pb.add_extruded_xy("polymer_charcoal", top_bridge, z_start=z_hg_back, z_end=z_hg_front)
+    pb.add_extruded_xy("jak_3dprint_white", top_bridge, z_start=z_hg_back, z_end=z_hg_front, uv_scale=8.0)
 
-    # Bottom dark charcoal bridge carrying the underbarrel rail (y: -0.0200 .. -0.0130)
+    # Bottom bridge carrying the underbarrel rail
     bot_bridge = [
         (-0.0155, -0.0200),
         (0.0155, -0.0200),
@@ -1343,157 +1426,70 @@ def build_jak_handguard_shroud() -> PartBuilder:
         (-0.0150, -0.0125),
         (-0.0185, -0.0145),
     ]
-    pb.add_extruded_xy("polymer_charcoal", bot_bridge, z_start=z_hg_back, z_end=z_hg_front)
+    pb.add_extruded_xy("jak_3dprint_white", bot_bridge, z_start=z_hg_back, z_end=z_hg_front, uv_scale=8.0)
 
-    # Left & Right Outer Slate-Grey Shroud Spines (upper shoulder rail & lower cheek rail)
+    # Build left & right off-white 3D-printed side walls with TWO PARALLEL ROWS of real open M-LOK slots
     for side in (-1.0, 1.0):
-        # Upper-side shoulder longitudinal spine (sits between upper-45 vents and side M-LOK slots)
-        # Note: on left side (side < 0), z = -0.098 .. -0.155 leaves room for charging handle channel!
-        z_up_start = -0.156 if side < 0.0 else z_hg_back
-        upper_side_prof = [
-            (0.0155 * side, 0.0068),
-            (0.0230 * side, 0.0068),
-            (0.0230 * side, 0.0138),
-            (0.0212 * side, 0.0160),
-            (0.0155 * side, 0.0130),
+        # 3 longitudinal horizontal rails forming the top/middle/bottom dividers around the 2 M-LOK rows:
+        # Upper-45 chamfered brow spine (y: +0.0130 .. +0.0235)
+        z_up_start = -0.155 if side < 0.0 else z_hg_back
+        brow_prof = [
+            (0.0152 * side, 0.0130),
+            (0.0228 * side, 0.0130),
+            (0.0228 * side, 0.0156),
+            (0.0146 * side, 0.0242),
+            (0.0122 * side, 0.0225),
         ]
         if side < 0.0:
-            upper_side_prof = list(reversed(upper_side_prof))
-        pb.add_extruded_xy("jak_slate", upper_side_prof, z_start=z_up_start, z_end=z_hg_front)
+            brow_prof = list(reversed(brow_prof))
+        pb.add_extruded_xy("jak_3dprint_white", brow_prof, z_start=z_up_start, z_end=z_hg_front, uv_scale=8.0)
 
-        # Lower-side longitudinal cheek beam (below M-LOK slots, wraps lower-45 bevel into bottom bridge)
-        lower_side_prof = [
+        # Middle horizontal divider rail between upper M-LOK row (y:+0.005..+0.013) & lower M-LOK row (y:-0.008..+0.000)
+        x0_s, x1_s = (0.0160, 0.0228) if side > 0 else (-0.0228, -0.0160)
+        pb.add_chamfered_box("jak_3dprint_white", x0_s, x1_s, -0.0002, 0.0052, -0.155, z_hg_front, bevel=0.0007, uv_scale=8.0)
+
+        # Lower cheek rail below lower M-LOK row (y: -0.0200 .. -0.0080)
+        lower_prof = [
             (0.0155 * side, -0.0200),
             (0.0182 * side, -0.0200),
-            (0.0230 * side, -0.0105),
-            (0.0230 * side, -0.0052),
-            (0.0160 * side, -0.0052),
+            (0.0228 * side, -0.0105),
+            (0.0228 * side, -0.0078),
+            (0.0160 * side, -0.0078),
             (0.0150 * side, -0.0130),
         ]
         if side < 0.0:
-            lower_side_prof = list(reversed(lower_side_prof))
-        pb.add_extruded_xy("jak_slate", lower_side_prof, z_start=z_hg_back, z_end=z_hg_front)
+            lower_prof = list(reversed(lower_prof))
+        pb.add_extruded_xy("jak_3dprint_white", lower_prof, z_start=z_hg_back, z_end=z_hg_front, uv_scale=8.0)
 
-        # Rear solid cheek fairing ahead of collar (z: -0.098 .. -0.156)
-        # On right side it's full height; on left side it bridges below & above the charging handle track
+        # Rear cheek panel backing the bolted black side Picatinny rail (z: -0.095 .. -0.155)
         if side > 0.0:
-            rear_side_prof = [
-                (0.0155, -0.0060),
-                (0.0232, -0.0060),
-                (0.0232, 0.0142),
-                (0.0145, 0.0245),
-                (0.0122, 0.0225),
-                (0.0155, 0.0125),
-            ]
-            pb.add_extruded_xy("jak_slate", rear_side_prof, z_start=-0.098, z_end=-0.156)
+            pb.add_chamfered_box("jak_3dprint_white", 0.0158, 0.0228, -0.0085, 0.0138, -0.095, -0.155, bevel=0.0008, uv_scale=8.0)
         else:
-            # Below charging handle channel
-            pb.add_chamfered_box("jak_slate", -0.0232, -0.0155, -0.0060, 0.0082, -0.098, -0.156, bevel=0.0009)
-            # Above charging handle channel (angled upper brow)
-            left_brow = [
-                (-0.0222, 0.0165),
-                (-0.0152, 0.0165),
-                (-0.0130, 0.0235),
-                (-0.0145, 0.0255),
-            ]
-            pb.add_extruded_xy("jak_slate", left_brow, z_start=-0.098, z_end=-0.156)
+            # Leave recessed charging handle track at y:+0.0085..+0.0165
+            pb.add_chamfered_box("jak_3dprint_white", -0.0228, -0.0158, -0.0085, 0.0082, -0.095, -0.155, bevel=0.0008, uv_scale=8.0)
 
-        # 3C. ANGLED UPPER-45° COOLING VENTS (6 real open cutouts separated by forward-raked struts!)
-        # Struts connect upper-side spine (x=±0.0218, y=+0.0148) to top bridge (x=±0.0145, y=+0.0242)
-        # Forward rake of 0.012 m along -Z creates unmistakable JAK geometric vents!
-        vent_z_starts = [-0.156, -0.186, -0.216, -0.246, -0.276, -0.306, -0.336]
-        for vz in vent_z_starts:
-            p_lo = (0.0208 * side, 0.0138, vz)
-            p_hi = (0.0128 * side, 0.0234, vz - 0.010)
-            pb.add_oriented_chamfered_beam(
-                "jak_slate",
-                p_lo,
-                p_hi,
-                half_w=0.0040,
-                half_h=0.0020,
-                bevel=0.0007,
-                up_hint=(0.0, 0.0, -1.0),
-            )
-            # Thin dark charcoal recessed vent trim rib just inside each slate strut
-            p_lo_in = (0.0185 * side, 0.0132, vz - 0.002)
-            p_hi_in = (0.0122 * side, 0.0212, vz - 0.010)
-            pb.add_oriented_chamfered_beam(
-                "polymer_charcoal",
-                p_lo_in,
-                p_hi_in,
-                half_w=0.0018,
-                half_h=0.0014,
-                bevel=0.0004,
-                up_hint=(0.0, 0.0, -1.0),
-            )
+        # Upper row: 6 real open oblong M-LOK slots (pillars separating slots from z=-0.155 to z=-0.348)
+        up_pillars = [-0.155, -0.187, -0.219, -0.251, -0.283, -0.315, -0.346]
+        for idx_p, pz in enumerate(up_pillars):
+            pw = 0.0082 if idx_p < len(up_pillars) - 1 else 0.0120
+            pb.add_chamfered_box("jak_3dprint_white", x0_s, x1_s, 0.0046, 0.0134, pz, pz - pw, bevel=0.0007, uv_scale=8.0)
 
-        # Front upper-45 bevel closeout wedge (z: -0.342 .. -0.358)
-        front_up_prof = [
-            (0.0155 * side, 0.0130),
-            (0.0230 * side, 0.0130),
-            (0.0142 * side, 0.0255),
-            (0.0122 * side, 0.0235),
-        ]
+        # Lower row: 5 real open oblong M-LOK slots (pillars from z=-0.175 to z=-0.346)
+        pb.add_chamfered_box("jak_3dprint_white", x0_s, x1_s, -0.0084, 0.0004, -0.155, -0.175, bevel=0.0007, uv_scale=8.0)
+        lo_pillars = [-0.175, -0.209, -0.243, -0.277, -0.311, -0.345]
+        for idx_p, pz in enumerate(lo_pillars):
+            pw = 0.0086 if idx_p < len(lo_pillars) - 1 else 0.0130
+            pb.add_chamfered_box("jak_3dprint_white", x0_s, x1_s, -0.0084, 0.0004, pz, pz - pw, bevel=0.0007, uv_scale=8.0)
+
+        # Subtle grey "JAK" stencil panel near forward handguard flank (z: -0.318 .. -0.354, y: -0.007 .. +0.012)
+        b_hgs = pb.mat("jak_handguard_stencil")
+        x_st = 0.0230 * side
         if side < 0.0:
-            front_up_prof = list(reversed(front_up_prof))
-        pb.add_extruded_xy("jak_slate", front_up_prof, z_start=-0.342, z_end=z_hg_front)
-
-        # 3D. RECESSED SIDE M-LOK SLOTS (5 oblong real open slots along left/right flanks y=-0.0052..+0.0068)
-        # Vertical bridge pillars between M-LOK slots (slot length ~28 mm, pillar ~10 mm)
-        mlok_pillars = [-0.156, -0.194, -0.232, -0.270, -0.308, -0.346]
-        for idx_p, pz in enumerate(mlok_pillars):
-            pw = 0.0095 if idx_p < len(mlok_pillars) - 1 else 0.0120
-            x0, x1 = (0.0160, 0.0230) if side > 0 else (-0.0230, -0.0160)
-            pb.add_chamfered_box("jak_slate", x0, x1, -0.0058, 0.0074, pz, pz - pw, bevel=0.0010)
-            # Dark charcoal recessed M-LOK inner lip around each slot
-            if idx_p < len(mlok_pillars) - 1:
-                z_slot_back = pz - pw
-                z_slot_front = mlok_pillars[idx_p + 1]
-                # Top & bottom inner dark trim edges of the M-LOK opening
-                xi0, xi1 = (0.0148, 0.0205) if side > 0 else (-0.0205, -0.0148)
-                pb.add_chamfered_box("polymer_charcoal", xi0, xi1, 0.0054, 0.0072, z_slot_back, z_slot_front, bevel=0.0004)
-                pb.add_chamfered_box("polymer_charcoal", xi0, xi1, -0.0056, -0.0038, z_slot_back, z_slot_front, bevel=0.0004)
-
-        # 3E. Forward Lower-45° Grip Serrations on Handguard Cheek (z: -0.215 .. -0.335)
-        for k in range(10):
-            sz = -0.222 - k * 0.0115
-            p_a = (0.0226 * side, -0.0110, sz)
-            p_b = (0.0185 * side, -0.0190, sz - 0.004)
-            pb.add_oriented_chamfered_beam("polymer_charcoal", p_a, p_b, 0.0022, 0.0012, bevel=0.0004)
-
-        # 3F. Signature JAK Accent Badge Plate on Handguard Cheek (z: -0.104 .. -0.156)
-        # Dedicated UV-mapped planar quad inset into a chamfered slate bezel!
-        # Left side (side = -1) is prime 1st-person visibility; right side mirrors cleanly!
-        x_base = 0.0231 * side
-        x_plate = 0.0241 * side
-        y_lo, y_hi = -0.0055, 0.0068
-        z_b, z_f = -0.104, -0.154
-        # Thin beveled housing frame
-        pb.add_chamfered_box(
-            "jak_slate",
-            min(x_base, x_plate - 0.0002 * side),
-            max(x_base, x_plate - 0.0002 * side),
-            y_lo - 0.0008,
-            y_hi + 0.0008,
-            z_b + 0.001,
-            z_f - 0.001,
-            bevel=0.0005,
-        )
-        # Exact UV-mapped JAK accent stripe & stencil face
-        b_acc = pb.mat("jak_accent")
-        if side < 0.0:
-            # Left flank (-X normal): CCW viewed from -X: (z_b, y_lo) -> (z_f, y_lo) -> (z_f, y_hi) -> (z_b, y_hi)
-            # Wait: check normal of (p0, p1, p2):
-            # e1 = (0, 0, z_f - z_b) = (0, 0, -), e2 = (0, +, -)
-            # cross((0,0,-), (0,+,-)) = (+, 0, 0) -> WRONG (+X)!
-            # So for -X outward normal, order (z_f, y_lo), (z_b, y_lo), (z_b, y_hi), (z_f, y_hi):
-            # e1 = (0, 0, +), e2 = (0, +, +) -> cross = (-, 0, 0) = -X! YES!
-            # UV u=0 at front (z_f), u=1 at rear (z_b) or u=0 at rear (z_b): let's put u=0 at z_f (left visually) -> u=1 at z_b (right visually) so "JAK-9" reads left-to-right!
-            b_acc.add_quad(
-                (x_plate, y_lo, z_f),
-                (x_plate, y_lo, z_b),
-                (x_plate, y_hi, z_b),
-                (x_plate, y_hi, z_f),
+            b_hgs.add_quad(
+                (x_st, -0.0070, -0.354),
+                (x_st, -0.0070, -0.318),
+                (x_st, 0.0115, -0.318),
+                (x_st, 0.0115, -0.354),
                 n0=(-1.0, 0.0, 0.0),
                 n1=(-1.0, 0.0, 0.0),
                 n2=(-1.0, 0.0, 0.0),
@@ -1504,14 +1500,11 @@ def build_jak_handguard_shroud() -> PartBuilder:
                 uv3=(0.0, 0.0),
             )
         else:
-            # Right flank (+X normal): viewed from +X, rear (z_b) is on left, front (z_f) is on right!
-            # Order (z_b, y_lo) -> (z_f, y_lo) -> (z_f, y_hi) -> (z_b, y_hi):
-            # e1 = (0, 0, -), e2 = (0, +, -) -> cross = (+, 0, 0) = +X! YES!
-            b_acc.add_quad(
-                (x_plate, y_lo, z_b),
-                (x_plate, y_lo, z_f),
-                (x_plate, y_hi, z_f),
-                (x_plate, y_hi, z_b),
+            b_hgs.add_quad(
+                (x_st, -0.0070, -0.318),
+                (x_st, -0.0070, -0.354),
+                (x_st, 0.0115, -0.354),
+                (x_st, 0.0115, -0.318),
                 n0=(1.0, 0.0, 0.0),
                 n1=(1.0, 0.0, 0.0),
                 n2=(1.0, 0.0, 0.0),
@@ -1522,41 +1515,44 @@ def build_jak_handguard_shroud() -> PartBuilder:
                 uv3=(0.0, 0.0),
             )
 
-        # Subtle upper-45 deg orange-red JAK accent notch near front muzzle end (z: -0.340 .. -0.354)
-        pb.add_oriented_chamfered_beam(
-            "selector_accent",
-            (0.0212 * side, 0.0138, -0.343),
-            (0.0142 * side, 0.0230, -0.351),
-            half_w=0.0016,
-            half_h=0.0010,
-            bevel=0.0003,
-            up_hint=(0.0, 0.0, -1.0),
-        )
+        # Bolted BLACK 6-slot Picatinny side rail segment on rear-lower flank (z: -0.096 .. -0.162, y: -0.009 .. +0.002)
+        rx0, rx1 = (0.0226, 0.0256) if side > 0 else (-0.0256, -0.0226)
+        pb.add_chamfered_box("steel_gunmetal", rx0, rx1, -0.0085, 0.0018, -0.096, -0.162, bevel=0.0005)
+        tx0, tx1 = (0.0254, 0.0276) if side > 0 else (-0.0276, -0.0254)
+        for tk in range(6):
+            tz = -0.101 - tk * 0.0108
+            pb.add_chamfered_box("steel_gunmetal", tx0, tx1, -0.0095, 0.0028, tz, tz - 0.0062, bevel=0.0004)
+        # Twin side-rail retention bolts
+        for bz_r in (-0.112, -0.145):
+            pb.add_cylinder_axis("polymer_charcoal", (0.0220 * side, -0.0033, bz_r), (0.0282 * side, -0.0033, bz_r), 0.0017, 0.0017, segments=10)
 
-    # 3G. Stepped Front Nose Cap (z: -0.358 .. -0.365) with real circular barrel exit bore!
-    # Outer octagonal nose bezel + hollow circular shroud collar around the barrel
+    # 3G. Stepped Front Nose Cap extending snugly to z = -0.392 (right behind Quartermaster Suppressor!)
     pb.add_hollow_tube_z(
-        "polymer_charcoal",
-        z_back=-0.354,
-        z_front=-0.365,
-        r_outer=0.0195,
-        r_inner=0.0135,
+        "jak_3dprint_white",
+        z_back=-0.355,
+        z_front=-0.392,
+        r_outer=0.0202,
+        r_inner=0.0112,
         cx=0.0,
         cy=0.0,
-        segments=24,
+        segments=28,
+        uv_scale=8.0,
     )
-    # Chamfered octagonal outer cap ring framing the front end of the slate shroud
-    for ang_deg in (0, 45, 90, 135, 180, 225, 270, 315):
-        a0 = math.radians(ang_deg - 22.5)
-        a1 = math.radians(ang_deg + 22.5)
-        r_mid = 0.0205
-        p0 = (math.cos(a0) * r_mid, math.sin(a0) * r_mid + 0.0025, -0.360)
-        p1 = (math.cos(a1) * r_mid, math.sin(a1) * r_mid + 0.0025, -0.360)
-        pb.add_oriented_chamfered_beam("polymer_charcoal", p0, p1, 0.0032, 0.0028, bevel=0.0008, up_hint=(0.0, 0.0, -1.0))
+    # Chamfered octagonal nose shroud collar transitioning smoothly from handguard walls (z=-0.355) to muzzle (z=-0.390)
+    nose_prof = [
+        (-0.0155, -0.0200),
+        (0.0155, -0.0200),
+        (0.0226, -0.0105),
+        (0.0226, 0.0156),
+        (0.0146, 0.0242),
+        (-0.0146, 0.0242),
+        (-0.0226, 0.0156),
+        (-0.0226, -0.0105),
+    ]
+    pb.add_extruded_xy("jak_3dprint_white", nose_prof, z_start=-0.355, z_end=-0.378, chamfer_end=0.006, inset_end=0.0032, cap_start=False, cap_end=False, uv_scale=8.0)
 
-    # 4 recessed front-face retention bolts on nose cap
     for bx, by in ((-0.015, 0.013), (0.015, 0.013), (-0.015, -0.012), (0.015, -0.012)):
-        pb.add_cylinder_axis("steel_gunmetal", (bx, by, -0.356), (bx, by, -0.3655), 0.0019, 0.0019, segments=10)
+        pb.add_cylinder_axis("steel_gunmetal", (bx, by, -0.356), (bx, by, -0.379), 0.0019, 0.0019, segments=10)
 
     return pb
 
@@ -1685,12 +1681,12 @@ def build_carbine_barrel() -> PartBuilder:
 
 def build_lower_receiver_and_controls() -> PartBuilder:
     """
-    6. Lower Receiver, Flared Magwell, Polygonal Trigger Guard, Trigger,
-       Paddle Mag Release, Bolt Catch & Ambidextrous 45° Fire Selectors
+    6. Off-White 3D-Printed Lower Receiver & Flared Magwell (matching MW3 JAK Headhunter!)
+       with matte black / dark gunmetal trigger guard rim, trigger, paddle mag release,
+       bolt catch, and ambidextrous 45° fire selectors.
     """
     pb = PartBuilder("LowerReceiverAndControls")
 
-    # Main lower receiver housing (z: +0.115 .. -0.062, y: -0.018 .. -0.046)
     lower_prof = [
         (-0.0145, -0.046),
         (0.0145, -0.046),
@@ -1702,22 +1698,16 @@ def build_lower_receiver_and_controls() -> PartBuilder:
         (-0.0182, -0.038),
     ]
     pb.add_extruded_xy(
-        "polymer_charcoal",
+        "jak_3dprint_white",
         lower_prof,
         z_start=0.115,
         z_end=-0.002,
         chamfer_start=0.0025,
         inset_start=0.0018,
+        uv_scale=8.0,
     )
 
-    # Forward-raked flared Scorpion MAGWELL (z: -0.002 .. -0.058, down to y = -0.064)
-    # Built as a sleek 4-station loft flaring cleanly at the magazine insertion lip
     def magwell_ring(y: float, z_c: float, hw: float, hd: float, ch: float = 0.0035) -> List[Vec3]:
-        # Ring goes downward (-Y), so order vertices CW when viewed from +Y?
-        # Check add_loft: fwd = (0, -1, 0). For quad (r0[j], r1[j], r1[j+1], r0[j+1]) to point OUT,
-        # cross((0,-1,0), tangent) must point outward!
-        # At (+hw, z_c), outward is (+1, 0, 0). cross((0,-1,0), (0,0,-1)) = (+1, 0, 0)!
-        # So at +X side, tangent must go toward -Z! i.e. (+X, +Z) -> (+X, -Z) -> (-X, -Z) -> (-X, +Z)!
         z_b = z_c + hd
         z_f = z_c - hd
         return [
@@ -1737,25 +1727,57 @@ def build_lower_receiver_and_controls() -> PartBuilder:
         magwell_ring(-0.057, -0.032, 0.0196, 0.0265, 0.0038),
         magwell_ring(-0.064, -0.033, 0.0212, 0.0282, 0.0040),
     ]
-    pb.add_loft("polymer_charcoal", mw_rings, cap_start=True, cap_end=True)
+    pb.add_loft("jak_3dprint_white", mw_rings, cap_start=True, cap_end=True, uv_scale=8.0)
 
-    # Molded angled gripping ribs on the front face of the magwell (Scorpion signature!)
+    # Molded angled gripping ribs on the front face of the magwell
     for k in range(4):
         ry = -0.026 - k * 0.0085
         rz = lerp(-0.056, -0.060, k / 3.0)
-        pb.add_chamfered_box("polymer_charcoal", -0.0135, 0.0135, ry - 0.0018, ry + 0.0018, rz + 0.002, rz - 0.0022, bevel=0.0006)
+        pb.add_chamfered_box("jak_3dprint_white", -0.0135, 0.0135, ry - 0.0018, ry + 0.0018, rz + 0.002, rz - 0.0022, bevel=0.0006, uv_scale=8.0)
 
-    # Oversized polygonal Scorpion TRIGGER GUARD (z: +0.000 .. +0.064, y: -0.044 .. -0.082)
-    tg_pts = [
-        (0.0, -0.058, -0.004),  # Front junction into rear of magwell
-        (0.0, -0.079, 0.006),   # Lower-front polygonal corner
-        (0.0, -0.082, 0.056),   # Lower-rear polygonal corner
-        (0.0, -0.064, 0.068),   # Rear sweep into pistol grip frontstrap
+    # CONTINUOUS SOLID OFF-WHITE TRIGGER GUARD (single watertight loft, zero gaps or breaks!)
+    # Anchors deep inside the rear magwell wall (y=-0.044, z=-0.010) and sweeps cleanly into
+    # the white lower receiver / pistol grip frontstrap (y=-0.040, z=+0.072).
+    tg_path = [
+        (0.0, -0.044, -0.010),
+        (0.0, -0.056, -0.007),
+        (0.0, -0.068, -0.002),
+        (0.0, -0.076, 0.006),
+        (0.0, -0.079, 0.016),
+        (0.0, -0.079, 0.044),
+        (0.0, -0.076, 0.056),
+        (0.0, -0.066, 0.066),
+        (0.0, -0.054, 0.071),
+        (0.0, -0.040, 0.072),
     ]
-    for i in range(len(tg_pts) - 1):
-        pb.add_oriented_chamfered_beam("polymer_charcoal", tg_pts[i], tg_pts[i + 1], half_w=0.0072, half_h=0.0034, bevel=0.0010)
+    tg_rings: List[List[Vec3]] = []
+    hw_tg = 0.0078
+    ht_tg = 0.0038
+    ch_tg = 0.0012
+    for idx_t in range(len(tg_path)):
+        p_cur = tg_path[idx_t]
+        p_prev = tg_path[max(0, idx_t - 1)]
+        p_next = tg_path[min(len(tg_path) - 1, idx_t + 1)]
+        tang = v3_norm(v3_sub(p_next, p_prev))
+        # Normal in YZ plane perpendicular to tang: right=(1,0,0), up_n=cross(tang, right)
+        up_n = v3_norm(v3_cross(tang, (1.0, 0.0, 0.0)))
+        prof_2d = [
+            (hw_tg - ch_tg, -ht_tg),
+            (hw_tg, -ht_tg + ch_tg),
+            (hw_tg, ht_tg - ch_tg),
+            (hw_tg - ch_tg, ht_tg),
+            (-hw_tg + ch_tg, ht_tg),
+            (-hw_tg, ht_tg - ch_tg),
+            (-hw_tg, -ht_tg + ch_tg),
+            (-hw_tg + ch_tg, -ht_tg),
+        ]
+        tg_rings.append([
+            (p_cur[0] + px, p_cur[1] + up_n[1] * py, p_cur[2] + up_n[2] * py)
+            for px, py in prof_2d
+        ])
+    pb.add_loft("jak_3dprint_white", tg_rings, cap_start=True, cap_end=True, uv_scale=10.0)
 
-    # Curved steel TRIGGER SHOE inside trigger guard (z: +0.033 .. +0.044, y: -0.044 .. -0.070)
+    # Curved steel trigger shoe
     trig_pts = [
         (0.0, -0.044, 0.035),
         (0.0, -0.053, 0.038),
@@ -1765,7 +1787,7 @@ def build_lower_receiver_and_controls() -> PartBuilder:
     for i in range(len(trig_pts) - 1):
         pb.add_oriented_chamfered_beam("steel_gunmetal", trig_pts[i], trig_pts[i + 1], half_w=0.0032, half_h=0.0024, bevel=0.0007)
 
-    # Scorpion PADDLE MAGAZINE RELEASE at front of trigger guard (z: -0.005 .. +0.013, y: -0.052 .. -0.072)
+    # Serrated paddle magazine release (black/steel)
     pb.add_oriented_chamfered_beam(
         "steel_gunmetal",
         (0.0, -0.052, -0.003),
@@ -1774,7 +1796,6 @@ def build_lower_receiver_and_controls() -> PartBuilder:
         half_h=0.0028,
         bevel=0.0008,
     )
-    # Side textured paddle ears
     for side in (-1.0, 1.0):
         pb.add_chamfered_box(
             "polymer_charcoal",
@@ -1787,11 +1808,10 @@ def build_lower_receiver_and_controls() -> PartBuilder:
             bevel=0.0008,
         )
 
-    # Ambidextrous 45° FIRE SELECTOR LEVERS at (x = ±0.022, z = +0.062, y = -0.028)
+    # Ambidextrous 45° fire selector levers
     pb.add_cylinder_axis("steel_gunmetal", (-0.0218, -0.028, 0.062), (0.0218, -0.028, 0.062), 0.0046, 0.0046, segments=16)
     for side in (-1.0, 1.0):
         x_sel = 0.0222 * side
-        # 45° lever blade pointing forward-down (semi/burst position)
         pb.add_oriented_chamfered_beam(
             "steel_gunmetal",
             (x_sel, -0.028, 0.062),
@@ -1800,7 +1820,6 @@ def build_lower_receiver_and_controls() -> PartBuilder:
             half_h=0.0030,
             bevel=0.0007,
         )
-        # Red fire-mode indicator dot recessed on lower receiver flank
         pb.add_cylinder_axis(
             "selector_accent",
             (0.0178 * side, -0.036, 0.048),
@@ -1810,10 +1829,9 @@ def build_lower_receiver_and_controls() -> PartBuilder:
             segments=10,
         )
 
-    # Left-side BOLT CATCH / RELEASE PADDLE (x = -0.020, z = -0.010, y = -0.024)
+    # Left-side bolt catch / release paddle
     pb.add_chamfered_box("steel_gunmetal", -0.0215, -0.0175, -0.0285, -0.0195, -0.002, -0.018, bevel=0.0008)
 
-    # Lower receiver hammer/trigger cross-pins
     for pz, py in ((0.038, -0.033), (0.018, -0.030)):
         pb.add_cylinder_axis("steel_gunmetal", (-0.0190, py, pz), (0.0190, py, pz), 0.0021, 0.0021, segments=12)
 
@@ -1999,90 +2017,74 @@ def build_curved_magazine() -> PartBuilder:
 
 def build_skeleton_carbine_stock() -> PartBuilder:
     """
-    9. Rear Side-Folding Hinge Knuckle & Skeletonized JAK Carbine Stock (z: +0.125 .. +0.395)
-       - Side-folding hinge block with vertical steel pin & folding release button
-       - Swept upper cheek-rest beam strictly y <= +0.014 (cheek top at y = +0.012) for unobstructed ADS
-       - Lower angled strut forming sleek open triangular/trapezoidal skeleton cutout
-       - Diagonal stiffening mid-strut & QD sling socket
-       - Grooved rubberized buttpad (y: +0.014 .. -0.095, z: +0.376 .. +0.395)
+    9. MW3 Rival-9 Solid-Profile Matte-Black Folding Carbine Stock (z: +0.125 .. +0.395)
+       - Folding hinge knuckle with vertical steel pin & release button
+       - Sleek straight-back SOLID tapered matte-black polymer arm (y_top <= +0.013 strictly < +0.015)
+       - Compact lower rear hook/cutout step ahead of vertical rubberized buttpad (z: +0.376 .. +0.395)
     """
     pb = PartBuilder("SkeletonCarbineStock")
 
-    # 9A. Side-Folding Hinge Knuckle (z: +0.125 .. +0.148, y: -0.034 .. +0.013)
-    pb.add_chamfered_box("polymer_charcoal", -0.0185, 0.0185, -0.032, 0.0125, 0.147, 0.125, bevel=0.0020)
-    # Right-side twin hinge ears & vertical steel pivot pin
+    # 9A. Side-Folding Hinge Knuckle (z: +0.125 .. +0.150, y: -0.034 .. +0.0125)
+    pb.add_chamfered_box("polymer_charcoal", -0.0185, 0.0185, -0.032, 0.0125, 0.149, 0.125, bevel=0.0020)
     pb.add_chamfered_box("steel_gunmetal", 0.0160, 0.0225, -0.028, 0.010, 0.143, 0.131, bevel=0.0012)
     pb.add_cylinder_axis("steel_gunmetal", (0.0202, -0.031, 0.137), (0.0202, 0.0125, 0.137), 0.0034, 0.0034, segments=16)
-    # Left-side spring-loaded folding latch button
     pb.add_chamfered_box("steel_gunmetal", -0.0215, -0.0175, -0.018, -0.004, 0.141, 0.131, bevel=0.0012)
 
-    # 9B. Swept Upper Cheek-Rest Beam (z: +0.146 .. +0.382, top strictly y = +0.012 <= +0.015!)
-    # Dark charcoal structural core beam
-    pb.add_oriented_chamfered_beam(
-        "polymer_charcoal",
-        (0.0, 0.002, 0.145),
-        (0.0, 0.001, 0.382),
-        half_w=0.0115,
-        half_h=0.0092,
-        bevel=0.0022,
-    )
-    # Two-tone JAK slate-grey contoured cheek-rest sleeve (z: +0.178 .. +0.345, top y = +0.0120)
-    cheek_prof = [
-        (-0.0145, -0.0075),
-        (0.0145, -0.0075),
-        (0.0168, 0.0025),
-        (0.0128, 0.0105),
-        (0.0065, 0.0120),
-        (-0.0065, 0.0120),
-        (-0.0128, 0.0105),
-        (-0.0168, 0.0025),
+    # 9B. Solid Tapered Straight-Back Carbine Stock Arm (z: +0.146 .. +0.378, top strictly y = +0.0125 <= +0.015)
+    # Station tuple: (z, y_bot, y_top, half_w, chamfer)
+    stock_stations = [
+        (0.146, -0.028, 0.0120, 0.0158, 0.0035),
+        (0.185, -0.031, 0.0122, 0.0162, 0.0038),
+        (0.245, -0.036, 0.0125, 0.0168, 0.0042),
+        (0.305, -0.044, 0.0125, 0.0170, 0.0042),
+        (0.340, -0.052, 0.0125, 0.0168, 0.0040),
+        (0.352, -0.088, 0.0125, 0.0164, 0.0038),  # Vertical rear toe drop step
+        (0.378, -0.092, 0.0125, 0.0162, 0.0036),
     ]
-    pb.add_extruded_xy(
-        "jak_slate",
-        cheek_prof,
-        z_start=0.345,
-        z_end=0.178,
-        chamfer_start=0.010,
-        chamfer_end=0.012,
-        inset_start=0.0030,
-        inset_end=0.0032,
-    )
-    # Flush QD sling socket integrated into the upper stock beam neck (z = +0.165)
-    pb.add_chamfered_box("polymer_charcoal", -0.0132, 0.0132, -0.0068, 0.0088, 0.174, 0.156, bevel=0.0018)
-    pb.add_cylinder_axis("steel_gunmetal", (-0.0136, 0.001, 0.165), (0.0136, 0.001, 0.165), 0.0044, 0.0044, segments=16)
-    pb.add_cylinder_axis("grip_stippled", (-0.0140, 0.001, 0.165), (0.0140, 0.001, 0.165), 0.0026, 0.0026, segments=14)
 
-    # 9C. Lower Angled Strut forming the signature OPEN SKELETON CUTOUT!
-    pb.add_oriented_chamfered_beam(
-        "polymer_charcoal",
-        (0.0, -0.025, 0.145),
-        (0.0, -0.084, 0.378),
-        half_w=0.0095,
-        half_h=0.0078,
-        bevel=0.0020,
-    )
-    # Angled JAK slate-grey stiffening web / diagonal brace terminating flush inside upper & lower struts
-    # Lower strut centerline at z=0.282 is y = -0.025 + (-0.059)*(0.137/0.233) = -0.0597
-    pb.add_oriented_chamfered_beam(
-        "jak_slate",
-        (0.0, -0.002, 0.312),
-        (0.0, -0.058, 0.282),
-        half_w=0.0080,
-        half_h=0.0060,
-        bevel=0.0016,
-    )
-    # Rear vertical buttpad structural spine (z: +0.366 .. +0.382)
-    pb.add_chamfered_box("polymer_charcoal", -0.0145, 0.0145, -0.092, 0.0125, 0.382, 0.366, bevel=0.0022)
+    def stock_ring(z: float, yb: float, yt: float, hw: float, ch: float) -> List[Vec3]:
+        # Stations progress +Z (rearward), CCW looking from +Z toward -Z gives outward normals
+        return [
+            (hw - ch, yt, z),
+            (-hw + ch, yt, z),
+            (-hw, yt - ch, z),
+            (-hw, yb + ch, z),
+            (-hw + ch, yb, z),
+            (hw - ch, yb, z),
+            (hw, yb + ch, z),
+            (hw, yt - ch, z),
+        ]
 
-    # 9D. Ergonomic Grooved Rubberized Buttpad (z: +0.378 .. +0.395, y: +0.014 .. -0.095)
-    # Slight ergonomic shoulder contour with 9 real horizontal traction grooves!
+    # Loft in reverse order so z decreases (matching PartBuilder.add_loft convention)
+    rings = [stock_ring(*st) for st in reversed(stock_stations)]
+    pb.add_loft("polymer_charcoal", rings, cap_start=True, cap_end=True)
+
+    # Flush cheek-rest contour step & side recessed lightening panel accents (dark gunmetal)
+    pb.add_chamfered_box("polymer_charcoal", -0.0174, 0.0174, -0.004, 0.0110, 0.340, 0.175, bevel=0.0022)
+    for side in (-1.0, 1.0):
+        # Flush QD sling socket
+        pb.add_cylinder_axis("steel_gunmetal", (0.0164 * side, -0.010, 0.165), (0.0176 * side, -0.010, 0.165), 0.0044, 0.0044, segments=16)
+        pb.add_cylinder_axis("grip_stippled", (0.0172 * side, -0.010, 0.165), (0.0180 * side, -0.010, 0.165), 0.0026, 0.0026, segments=14)
+        # Rear subtle recessed vertical lightening panel near buttpad toe
+        pb.add_chamfered_box(
+            "steel_gunmetal",
+            min(0.0160 * side, 0.0172 * side),
+            max(0.0160 * side, 0.0172 * side),
+            -0.068,
+            -0.022,
+            0.366,
+            0.354,
+            bevel=0.0007,
+        )
+
+    # 9D. Ergonomic Grooved Rubberized Buttpad (z: +0.378 .. +0.395, y: +0.0135 .. -0.095)
     butt_prof = [
         (-0.0145, -0.095),
         (0.0145, -0.095),
         (0.0178, -0.082),
         (0.0178, 0.004),
-        (0.0138, 0.014),
-        (-0.0138, 0.014),
+        (0.0138, 0.0135),
+        (-0.0138, 0.0135),
         (-0.0178, 0.004),
         (-0.0178, -0.082),
     ]
@@ -2097,7 +2099,6 @@ def build_skeleton_carbine_stock() -> PartBuilder:
         inset_end=0.0012,
         uv_scale=22.0,
     )
-    # 9 crisp horizontal rubberized traction ribs on the rear face reaching z = +0.3950
     for k in range(9):
         ry = -0.086 + k * 0.0112
         hw = 0.0142 if (k == 0 or k == 8) else 0.0158
@@ -2182,8 +2183,10 @@ def compile_glb(parts: Sequence[PartBuilder], output_path: Path) -> Dict[str, ob
         )
 
     register_textured_material("polymer_charcoal", "Mat_Polymer_Charcoal", "polymer_charcoal", normal_scale=0.45)
-    register_textured_material("jak_slate", "Mat_JAK_Shroud_Slate", "jak_slate", normal_scale=0.50)
-    register_textured_material("jak_accent", "Mat_JAK_Accent_Panel", "jak_accent", normal_scale=0.65)
+    register_textured_material("jak_3dprint_white", "Mat_JAK_3DPrint_White", "jak_3dprint_white", normal_scale=0.95)
+    register_textured_material("jak_3dprint_black_cf", "Mat_JAK_3DPrint_Black_CF", "jak_3dprint_black_cf", normal_scale=1.0)
+    register_textured_material("jak_upper_stencil", "Mat_JAK_Upper_Stencil", "jak_upper_stencil", normal_scale=0.90)
+    register_textured_material("jak_handguard_stencil", "Mat_JAK_Handguard_Stencil", "jak_handguard_stencil", normal_scale=0.80)
     register_textured_material("steel_gunmetal", "Mat_Steel_Gunmetal", "steel_gunmetal", normal_scale=0.45)
     register_textured_material("grip_stippled", "Mat_Grip_Stippled", "grip_stippled", normal_scale=1.0)
     register_textured_material("mag_smoked", "Mat_Mag_Smoked_Polymer", "mag_smoked", normal_scale=0.35)

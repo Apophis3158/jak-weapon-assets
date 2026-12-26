@@ -1,6 +1,6 @@
 # JAK weapon assets
 
-This repository holds 3D weapon and attachment models in glTF 2.0 `.glb` format for Godot 4.x FPS viewmodels, along with zero-dependency Python scripts that generate them.
+![JAK Headhunter Assembled](Previews/jak_headhunter_assembled.png)
 
 ## Disclaimer
 
@@ -12,19 +12,6 @@ This repository holds 3D weapon and attachment models in glTF 2.0 `.glb` format 
 
 - Models use Godot's right-handed metric space: `-Z` is forward, `+Y` is up, `+X` is right, and scale `1.0` equals 1 meter.
 - Each `.glb` file embeds procedural PBR textures for base color, ORM metallic/roughness, and tangent-space normal maps with explicit `TANGENT` VEC4 attributes.
-
-## Directory structure
-
-```text
-jak-weapon-assets/
-├── Weapons/
-│   └── jak_headhunter_body.glb      # 18,348 tris
-├── Attachments/
-│   ├── jak_glassless_optic.glb      #  5,272 tris
-│   ├── paracord_grip.glb            # 10,846 tris
-│   └── quartermaster_suppressor.glb # 10,868 tris
-└── Tools/build_jak_*.py             # Python 3 stdlib generators and glTF 2.0 validator
-```
 
 ## Mount coordinates
 
